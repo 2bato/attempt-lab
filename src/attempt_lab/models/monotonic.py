@@ -35,7 +35,7 @@ PARAMETERS = {
     "num_leaves": 31,
     "min_data_in_leaf": 200,
     "monotone_constraints": list(FEATURE_CONSTRAINTS.values()),
-    "monotone_constraints_method": "advanced",
+    "monotone_constraints_method": "basic",
     "deterministic": True,
     "force_col_wise": True,
     "num_threads": 4,
