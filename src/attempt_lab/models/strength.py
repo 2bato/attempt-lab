@@ -6,7 +6,7 @@ import polars as pl
 
 from attempt_lab.config import LIFT_COLUMN_PREFIX, TRAIN_END_DATE
 
-MEET_COLUMNS = ["meet_entry_id", "Name", "Date", "split", "Sex"]
+MEET_COLUMNS = ["meet_entry_id", "Name", "Date", "split", "Sex", "BodyweightKg"]
 LIFTER_LIFT = ["Name", "lift"]
 MIN_OBSERVATIONS = 30
 MIN_SD_KG = 2.5
@@ -37,12 +37,18 @@ def lift_outcomes(meets: pl.LazyFrame) -> pl.LazyFrame:
 
 
 def add_lift_history(outcomes: pl.DataFrame) -> pl.DataFrame:
-    """Attach the best result on the latest strictly earlier successful lift date."""
+    """Attach the best result and its weigh-in from the latest earlier success date."""
     # Same-date performances become one history observation for later meets.
     successful_dates = (
         outcomes.filter(pl.col("best_kg").is_not_null())
         .group_by(*LIFTER_LIFT, "Date")
-        .agg(pl.col("best_kg").max().alias("last_best_kg"))
+        .agg(
+            pl.col("best_kg").max().alias("last_best_kg"),
+            pl.col("BodyweightKg")
+            .sort_by("best_kg", "meet_entry_id", descending=[True, False])
+            .first()
+            .alias("last_best_bodyweight_kg"),
+        )
         .rename({"Date": "last_best_date"})
         .sort("last_best_date")
     )

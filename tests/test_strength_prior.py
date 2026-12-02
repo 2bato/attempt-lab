@@ -18,10 +18,12 @@ def test_lift_history_excludes_same_day_and_future_results() -> None:
             "lift": ["squat", "squat", "squat", "squat", "squat", "bench", "squat"],
             "Date": [date(2024, 2, 1)] * 2 + [date(2024, 1, 1)] + [date(2025, 1, 1)] * 4,
             "best_kg": [200.0, 205.0, 190.0, 220.0, None, 110.0, 180.0],
+            "BodyweightKg": [90.0, 82.0, 84.0, 88.0, 85.0, 88.0, 75.0],
         }
     )
     history = add_lift_history(outcomes).sort("meet_entry_id")
     assert history["last_best_kg"].to_list() == [190.0, 190.0, None, 205.0, 205.0, None, None]
+    assert history["last_best_bodyweight_kg"].to_list() == [84, 84, None, 82, 82, None, None]
     assert history["gap_days"].to_list() == [31, 31, None, 335, 335, None, None]
 
 
@@ -33,6 +35,7 @@ def test_targets_keep_fractional_makes_and_distinguish_misses_from_missing() -> 
             "Date": [date(2024, 1, 1)],
             "split": ["val"],
             "Sex": ["F"],
+            "BodyweightKg": [80.5],
             **{
                 f"{prefix}{number}Kg": [None]
                 for prefix in LIFT_COLUMN_PREFIX.values()
