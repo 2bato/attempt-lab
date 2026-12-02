@@ -63,3 +63,19 @@ unavailable and report the choices evaluated under standard loading rules. [IPF 
 Before offering record loads, check the model's response at those increments and test
 candidate generation with eligible, ineligible, and unknown record situations. The solver
 should use the same candidate rules in live planning and replay.
+
+## ADR-007 Benchmark Strength Priors Against Competition Bests
+
+**Status** — In use for the first longitudinal backtest.
+
+The data record which weights lifters took and made. The best of the first three attempts
+gives Stage 1 an observable target at the same point in every meet. A lift with three
+misses provides execution evidence and has no successful load to score. Keep predictions
+for these lifts and report their counts separately. Measured coverage applies to recorded
+competition bests, which also reflect the attempt weights lifters chose.
+
+Use the last successful date for the estimate and compare two uncertainty models with the
+same mean. This isolates the effect of the layoff before changing the strength estimate.
+During training, fit the pooled statistics through the day before each meet. Freeze them
+after training while updating personal history as new prior meets become available.
+[Lab Log 03](log/03-longitudinal-strength-priors.md)

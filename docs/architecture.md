@@ -28,9 +28,9 @@ No random row splits or lifter-grouped random splits are permitted, because tale
 ## Three-Stage Modeling & Decision Pipeline
 
 ### Stage 1: Longitudinal Latent Strength Prior
-Predicts each lifter's pre-meet true 1RM distribution $(\mu_{\ell}, \sigma_{\ell})$ for $\ell \in \{\text{Squat}, \text{Bench}, \text{Deadlift}\}$ using only meets strictly prior to `Date`:
-- **Baseline:** Exponentially weighted recency estimate with time-decay variance.
-- **Primary:** Distributional GBDT / sequence model trained with Gaussian or Student-$t$ NLL (and right-censored handling for bomb-outs), evaluated on NLL, CRPS, and 50%/80%/90% empirical coverage.
+Estimates pre-meet strength $(\mu_{\ell}, \sigma_{\ell})$ for each lift using strictly earlier results.
+- **Implemented baseline.** Predict the best successful load in the next meet. Compare the same estimate with fixed and gap-dependent uncertainty. Use the prior population for a lift with no earlier make. [Lab Log 03](log/03-longitudinal-strength-priors.md)
+- **Planned model.** Improve the estimate using pre-meet context and earlier trajectories. Model what makes and misses reveal about latent capacity. Evaluate probabilistic predictions with NLL, CRPS, and empirical coverage.
 
 ### Stage 2: Calibrated, Strictly Monotonic Attempt-Make Model
 Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet state})$.

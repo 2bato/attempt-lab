@@ -60,6 +60,8 @@ Individual targets:
 - `make etl` — build `data/processed/meets.parquet`, `attempts.parquet`, and `etl_summary.json`
 - `make audit` — compute `data/processed/audit_metrics.json` and regenerate `docs/figures/*.png`
 - `make baseline` — fit the unconstrained LightGBM model and write `data/processed/naive_attempt_evaluation.json` from the existing attempt Parquet
+- `make strength` — export per-lift priors and score the fixed and gap-aware models on later meets
+- `make strength-figure` — regenerate the strength-prior case study figure
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
@@ -71,7 +73,8 @@ LightGBM baseline. The modeling extra is installed by `make baseline`.
 - [x] **Milestone 1 — Data Pipeline & Diagnostics:** Reproducible Polars/DuckDB ETL, data-invariant test suite, and empirical selection-bias audit ([Lab Log 01](docs/log/01-openpowerlifting-data-audit.md))
 - [ ] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
   - [x] Freeze attempt evaluation and measure where the unconstrained baseline fails ([Lab Log 02](docs/log/02-why-naive-attempt-models-fail.md))
-  - [ ] Backtest the longitudinal strength prior
+  - [x] Backtest fixed and gap-aware longitudinal priors ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md))
+  - [ ] Improve the strength estimate for newcomers and rapidly progressing lifters
   - [ ] Fit and calibrate monotonic attempt-make models
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
