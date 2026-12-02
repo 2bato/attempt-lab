@@ -208,6 +208,39 @@ def test_age_is_reconciled_independently_of_the_chosen_performance() -> None:
     assert summary["age_at_meet_rows"] == 1
 
 
+def test_retrospective_age_uses_the_next_known_date_and_preserves_observed_age() -> None:
+    base = {
+        "Name": "Age History",
+        "Event": "SBD",
+        "Equipment": "Raw",
+        "Tested": "Yes",
+        "Squat1Kg": 150.0,
+        "MeetName": "Open",
+        "Federation": "CPU",
+    }
+    raw = _synthetic_raw_df(
+        [
+            {**base, "Date": "2021-01-01"},
+            {**base, "Date": "2022-01-01", "Division": "Junior", "Age": 18.0},
+            {**base, "Date": "2022-01-01", "Division": "Open", "Age": 22.0},
+            {**base, "Date": "2023-07-01"},
+            {**base, "Date": "2024-01-01", "Age": 21.5},
+            {**base, "Date": "2025-01-01"},
+        ]
+    )
+    meets, _, summary = transform_raw_frame(raw)
+    assert meets.sort("Date").select(
+        "age_at_meet", "retrospective_age_at_meet", "retrospective_age_source_date"
+    ).rows() == [
+        (None, 18.5, date(2024, 1, 1)),
+        (None, None, None),
+        (None, 21.0, date(2024, 1, 1)),
+        (21.5, 21.5, None),
+        (None, None, None),
+    ]
+    assert summary["retrospective_age_rows"] == 2
+
+
 def test_same_day_meets_do_not_leak_prior_count() -> None:
     """Two distinct meets on the same Date must share the same strictly-earlier prior_meet_count."""
     raw = _synthetic_raw_df(
