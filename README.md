@@ -37,8 +37,10 @@ attempt-lab/
 │   ├── data/
 │   │   ├── download.py          # Idempotent OpenPowerlifting snapshot fetcher
 │   │   └── etl.py               # Polars ETL -> meets.parquet & attempts.parquet
-│   └── analysis/
-│       └── audit.py             # Empirical diagnostics, selection-bias audit & plots
+│   ├── analysis/
+│   │   └── audit.py             # Empirical diagnostics, selection-bias audit & plots
+│   ├── eval/attempts.py         # Held-out scores and legal load sweeps
+│   └── models/naive.py          # Unconstrained LightGBM baseline
 ├── tests/
 │   └── test_etl_invariants.py   # Data invariants & unit tests
 ├── Makefile
@@ -57,12 +59,19 @@ Individual targets:
 - `make download` — fetch `openpowerlifting-latest.zip`, extract CSV, write `data/raw/manifest.json`
 - `make etl` — build `data/processed/meets.parquet`, `attempts.parquet`, and `etl_summary.json`
 - `make audit` — compute `data/processed/audit_metrics.json` and regenerate `docs/figures/*.png`
+- `make baseline` — fit the unconstrained LightGBM model and write `data/processed/naive_attempt_evaluation.json` from the existing attempt Parquet
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
+
+On macOS, install the OpenMP runtime with `brew install libomp` before running the
+LightGBM baseline. The modeling extra is installed by `make baseline`.
 
 ## Milestones
 
 - [x] **Milestone 1 — Data Pipeline & Diagnostics:** Reproducible Polars/DuckDB ETL, data-invariant test suite, and empirical selection-bias audit ([Lab Log 01](docs/log/01-openpowerlifting-data-audit.md))
 - [ ] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
+  - [x] Freeze attempt evaluation and measure where the unconstrained baseline fails ([Lab Log 02](docs/log/02-why-naive-attempt-models-fail.md))
+  - [ ] Backtest the longitudinal strength prior
+  - [ ] Fit and calibrate monotonic attempt-make models
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
