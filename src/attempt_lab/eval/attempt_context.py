@@ -1,8 +1,6 @@
 """Measure the gains from earlier attempts and completed lifts on meet day."""
 
 import argparse
-import hashlib
-import json
 from pathlib import Path
 
 import polars as pl
@@ -10,7 +8,9 @@ import polars as pl
 from attempt_lab.config import PROCESSED_DIR
 from attempt_lab.eval.attempt_backtest import (
     attach_strength_prior,
+    load_attempt_artifact,
     load_attempt_inputs,
+    score_by_slot,
     write_attempt_artifacts,
 )
 from attempt_lab.eval.attempt_history import (
@@ -19,7 +19,7 @@ from attempt_lab.eval.attempt_history import (
     attach_completed_lifts,
     attach_same_lift_history,
 )
-from attempt_lab.eval.attempts import eligible_attempts, score_probabilities
+from attempt_lab.eval.attempts import eligible_attempts
 from attempt_lab.eval.monotonic import EVALUATION_FILENAME as BASELINE_REPORT
 from attempt_lab.eval.monotonic import fit_and_evaluate
 from attempt_lab.models.monotonic import (
@@ -34,40 +34,13 @@ MODEL_FILENAME = "attempt_context_models.json"
 EVALUATION_FILENAME = "attempt_context_evaluation.json"
 
 
-def _load_baseline(processed_dir: Path, provenance: dict, prior_policy: dict) -> tuple[dict, dict]:
-    report_path = processed_dir / BASELINE_REPORT
-    if not report_path.exists():
-        raise ValueError("The reference attempt model is missing. Run `make monotonic` first.")
-    report = json.loads(report_path.read_text(encoding="utf-8"))
-    artifact = report["model_artifact"]
-    bundle = (processed_dir / artifact["filename"]).read_bytes()
-    if hashlib.sha256(bundle).hexdigest() != artifact["sha256"]:
-        raise ValueError("The reference model checksum is incorrect. Run `make monotonic` again.")
-    saved = json.loads(bundle)
-    if saved["provenance"] != provenance or saved["prior_policy"] != prior_policy:
-        raise ValueError("The reference model uses different inputs. Run `make monotonic` again.")
-    return report, saved["models"][PRIOR_VARIANT]
-
-
 def _score_by_slot(attempts: pl.LazyFrame, saved: dict) -> dict:
     model = MonotonicAttemptModel.from_dict(saved)
     eligible = eligible_attempts(attempts)
     results = {}
     for split in ("val", "test"):
         frame = eligible.filter(pl.col("split") == split).collect()
-        scored = frame.select("lift", "attempt_num", "made").with_columns(
-            pl.Series("probability", model.predict(frame))
-        )
-        results[split] = [
-            {
-                "lift": lift,
-                "attempt_num": attempt_num,
-                **score_probabilities(group["made"].to_numpy(), group["probability"].to_numpy()),
-            }
-            for (lift, attempt_num), group in scored.sort("lift", "attempt_num").group_by(
-                "lift", "attempt_num", maintain_order=True
-            )
-        ]
+        results[split] = score_by_slot(frame, model.predict(frame))
     return results
 
 
@@ -83,7 +56,14 @@ def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
     import lightgbm as lgb
 
     attempts, contexts, prior_policy, provenance = load_attempt_inputs(processed_dir)
-    baseline, saved_baseline = _load_baseline(processed_dir, provenance, prior_policy)
+    baseline, reference_bundle = load_attempt_artifact(
+        processed_dir,
+        BASELINE_REPORT,
+        provenance=provenance,
+        prior_policy=prior_policy,
+        build_target="monotonic",
+    )
+    saved_baseline = reference_bundle["models"][PRIOR_VARIANT]
     if (
         baseline["parameters"] != PARAMETERS
         or baseline["boosting_rounds"] != BOOSTING_ROUNDS

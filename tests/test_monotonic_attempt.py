@@ -7,6 +7,7 @@ import polars as pl
 import pytest
 
 from attempt_lab.eval.attempt_backtest import _assert_matching_meets, _strength_contexts
+from attempt_lab.eval.attempt_calibration import select_calibration
 from attempt_lab.models.monotonic import (
     FEATURE_CONSTRAINTS,
     PROBABILITY_FLOOR,
@@ -63,6 +64,16 @@ def test_slot_calibration_preserves_load_order_and_uses_pooled_fallback() -> Non
     state = pl.DataFrame({"lift": ["bench"] * 2 + ["deadlift"] * 2, "attempt_num": [3, 3, 1, 3]})
     p = model.calibrate(state, np.array([0.8, 0.3, 0.8, 0.3]))
     assert p == pytest.approx([1 - PROBABILITY_FLOOR, 0.5, 0.85, 0.4])
+
+
+def test_calibration_selection_uses_overall_log_loss_and_prefers_pooled_on_ties() -> None:
+    late = {
+        "by_slot": {"overall": {"log_loss": 0.44, "ece": 0.01}},
+        "pooled": {"overall": {"log_loss": 0.44, "ece": 0.02}},
+    }
+    assert select_calibration(late) == "pooled"
+    late["by_slot"]["overall"]["log_loss"] = 0.43
+    assert select_calibration(late) == "by_slot"
 
 
 def test_strength_contexts_change_only_the_returning_age_adjustment() -> None:

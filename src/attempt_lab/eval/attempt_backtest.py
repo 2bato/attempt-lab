@@ -6,8 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import polars as pl
+from numpy.typing import NDArray
 
 from attempt_lab.config import ATTEMPTS_PARQUET, MEETS_PARQUET
+from attempt_lab.eval.attempts import score_probabilities
 from attempt_lab.eval.strength import (
     MODEL_COLUMNS,
     PRIOR_FILENAME,
@@ -81,6 +83,50 @@ def attach_strength_prior(
         *ATTEMPT_KEYS, "strength_sd_kg", pl.col(variant).alias("strength_mean_kg")
     ).lazy()
     return attempts.join(context, on=ATTEMPT_KEYS, how="left", validate="m:1")
+
+
+def load_attempt_artifact(
+    processed_dir: Path,
+    report_filename: str,
+    *,
+    provenance: dict,
+    prior_policy: dict,
+    build_target: str,
+) -> tuple[dict, dict]:
+    report_path = processed_dir / report_filename
+    if not report_path.exists():
+        raise ValueError(
+            f"The reference attempt model is missing. Run `make {build_target}` first."
+        )
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    artifact = report["model_artifact"]
+    bundle = (processed_dir / artifact["filename"]).read_bytes()
+    if hashlib.sha256(bundle).hexdigest() != artifact["sha256"]:
+        raise ValueError(
+            f"The reference model checksum is incorrect. Run `make {build_target}` again."
+        )
+    saved = json.loads(bundle)
+    if saved["provenance"] != provenance or saved["prior_policy"] != prior_policy:
+        raise ValueError(
+            f"The reference model uses different inputs. Run `make {build_target}` again."
+        )
+    return report, saved
+
+
+def score_by_slot(frame: pl.DataFrame, probabilities: NDArray) -> list[dict]:
+    scored = frame.select("lift", "attempt_num", "made").with_columns(
+        pl.Series("probability", probabilities)
+    )
+    return [
+        {
+            "lift": lift,
+            "attempt_num": attempt_num,
+            **score_probabilities(group["made"].to_numpy(), group["probability"].to_numpy()),
+        }
+        for (lift, attempt_num), group in scored.sort("lift", "attempt_num").group_by(
+            "lift", "attempt_num", maintain_order=True
+        )
+    ]
 
 
 def assert_monotonic(evaluations: dict[str, dict]) -> None:
