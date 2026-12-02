@@ -76,6 +76,7 @@ Individual targets:
 - `make attempt-v2-figure` — regenerate `docs/figures/05_stage2_progression_and_load_response.png`
 - `make attempt-s1v2` — evaluate Stage 2 with Stage 1 v2 priors, `weight_over_career_pr`, and `2023`-early-stopped tuning
 - `make attempt-effort` — after `make attempt-s1v2`, compare strength-relative earlier-attempt features, including calibration on small third-deadlift jumps
+- `make attempt-reliability` — after `make attempt-effort`, compare make-rate history adjusted for the difficulty of past loads
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
