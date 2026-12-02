@@ -176,3 +176,15 @@ The first full run using LightGBM's `advanced` method produced raw probability i
 on 823 adjacent validation steps. The `basic` method passed both held-out sweeps for
 both priors. Use it in the reproducible backtest and check the raw and calibrated load
 responses before writing artifacts. [LightGBM parameter documentation](https://lightgbm.readthedocs.io/en/stable/Parameters.html#monotone-constraints-method) · [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md)
+
+## ADR-014 Start the Planner With Calibrated LightGBM
+
+**Status** — Accepted for the first Stage 3 benchmark.
+
+Updating structural capacity improved make prediction relative to the same fitted
+model with a fixed capacity prior. Both scored monotonically over the shared load
+sweep. Calibrated LightGBM had lower held-out log loss and better calibration and
+discrimination than the structural model. Use the LightGBM variant without the
+returning-age adjustment for the first planner benchmark. Keep the compact structural
+model for experiments that need to inspect how evidence updates the capacity estimate.
+[Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison)

@@ -40,10 +40,11 @@ Estimates pre-meet strength $(\mu_{\ell}, \sigma_{\ell})$ for each lift using st
 ### Stage 2: Calibrated Monotonic Attempt-Make Model
 Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet state})$.
 - **Selection-bias problem:** Because OpenPowerlifting lacks bar-speed/RPE annotations, lifters who take large Attempt 1 → 2 jumps are self-selected for easy openers. Unconstrained classifiers invert the true load-response curve.
-- **Solution:** Compare and combine:
-  1. **Structural Bayesian Latent-Capacity Model:** Meet-day capacity $C_{\ell} \sim \mathcal{N}(\hat{\mu}_{\ell} + \delta_{\text{day}}, \hat{\sigma}_{\ell}^2)$ with execution noise $\varepsilon_k$, updated via 1D quadrature after each observed attempt.
+- **Models tested.**
+  1. **Structural Bayesian Latent-Capacity Model.** Rescale the Gaussian strength prior by lift and model each result as capacity plus Gaussian execution noise clearing the attempted load. Update the capacity distribution with earlier same-lift outcomes using one-dimensional quadrature. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison)
   2. **Monotonic GBDT:** `LightGBM` constrains absolute load, load relative to the strength mean, and load in prior standard deviations. Isotonic calibration uses the 2024 validation split and preserves a non-increasing load response. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md)
 - **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and monotonicity verification on a fixed sweep of standard loads. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
+- **Planner starting point.** The first Stage 3 benchmark uses calibrated LightGBM. The structural model provides an interpretable comparison for updating after attempts. [ADR-014](decisions.md#adr-014-start-the-planner-with-calibrated-lightgbm)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine
 - **Single-lifter DP.** Exact backward induction over the available loads at each of three attempts optimizes either of these objectives, with a solve-time target under 1 ms. The candidate set includes standard loads and any off-grid loads the lifter is eligible to take for a record. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)

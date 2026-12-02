@@ -63,6 +63,7 @@ Individual targets:
 - `make strength` — export per-lift priors and score the fixed and gap-aware models on later meets
 - `make strength-figure` — regenerate the strength-prior case study figure
 - `make monotonic` — regenerate the strength priors, fit and calibrate both constrained LightGBM variants, and write the evaluation and model bundle
+- `make structural` — regenerate the strength priors and backtest the latent-capacity model with and without attempt updates
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
@@ -72,7 +73,7 @@ LightGBM targets. Both targets install the modeling extra.
 ## Milestones
 
 - [x] **Milestone 1 — Data Pipeline & Diagnostics:** Reproducible Polars/DuckDB ETL, data-invariant test suite, and empirical selection-bias audit ([Lab Log 01](docs/log/01-openpowerlifting-data-audit.md))
-- [ ] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
+- [x] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
   - [x] Freeze attempt evaluation and measure where the unconstrained baseline fails ([Lab Log 02](docs/log/02-why-naive-attempt-models-fail.md))
   - [x] Backtest fixed and gap-aware longitudinal priors ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md))
   - [x] Backtest the effect of weigh-in changes ([Lab Log 03 follow-up](docs/log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes))
@@ -81,7 +82,8 @@ LightGBM targets. Both targets install the modeling extra.
   - [x] Test age and time away for returning lifters ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters))
   - [x] Estimate missing ages for historical analysis ([ADR-011](docs/decisions.md#adr-011-label-ages-estimated-from-later-meets))
   - [x] Fit and calibrate monotonic LightGBM and compare strength priors ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md))
-  - [ ] Backtest the structural latent-capacity model on the same attempt protocol
+  - [x] Backtest the structural latent-capacity model on the same attempt protocol ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison))
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
+  - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`

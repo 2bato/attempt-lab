@@ -56,6 +56,48 @@ The attempt Parquet for this comparison has SHA-256
 on that snapshot for the unconstrained comparison. Repeating the constrained backtest
 produced a byte-identical report and model bundle.
 
-The next experiment tests the structural latent-capacity model on this same attempt
-protocol, including how it updates the estimated make probability after an observed
-attempt.
+## Structural capacity comparison
+
+The structural model represents meet-day capacity as a Gaussian per lift. It rescales
+the strength prior's mean and spread, then adds independent Gaussian execution noise
+to each attempt. A make occurs when capacity plus execution noise clears the load.
+The model uses the simpler strength prior without the returning-age adjustment for
+direct comparison with the corresponding LightGBM variant.
+
+After each observed make or miss, the model weights possible capacities by how likely
+they were to produce that result. A third attempt can use both previous outcomes on
+the same lift. Missing attempts contribute no evidence. Openers have a closed-form
+Gaussian prediction, and subsequent attempts use 64-point Gauss–Hermite quadrature.
+The same parameters apply across attempt slots. At a fixed state, each possible capacity
+gives a decreasing response to candidate load, so averaging over the updated distribution
+preserves monotonicity.
+
+Fit three parameters per lift on a deterministic sample of 90,000 attempts through
+2023, with 10,000 per lift and attempt slot. Fit the isotonic map on all 923,184 scored
+2024 attempts. The comparison without updates holds the fitted parameters fixed and
+omits earlier attempt evidence. For example, with a 200 kg squat prior mean and 15 kg
+spread, the raw model gives a 205 kg candidate an 80.4% chance before seeing a 200 kg
+attempt, 81.1% after a make, and 77.1% after a miss.
+
+| Model | Test log loss | Test ECE (pp) | Test ROC AUC | Increasing load steps |
+| --- | ---: | ---: | ---: | ---: |
+| Structural, without updates | 0.52585 | 2.378 | 0.62507 | 0 |
+| Structural, with updates | 0.51720 | 2.412 | 0.62910 | 0 |
+| Structural, with updates and calibration | 0.49982 | 0.422 | 0.62990 | 0 |
+| Calibrated LightGBM, without returning age | 0.44254 | 0.248 | 0.76044 | 0 |
+
+All rows score the same 1,660,377 test attempts and 171,106 adjacent load comparisons.
+Updating improved log loss, while calibration brought the structural probabilities
+closer to observed make rates. LightGBM still had substantially better test discrimination.
+The execution-noise fraction reached its fit ceiling of 0.35 for every lift, and
+deadlift reached the location-scale ceiling. The model uses a shared execution-noise
+scale across attempt slots, and its estimates reflect lifters' historical choices.
+Treat the fitted scales as parameters of this observational model.
+[ADR-014](../decisions.md#adr-014-start-the-planner-with-calibrated-lightgbm)
+
+Run `make structural` after `make etl`. It writes `structural_attempt_evaluation.json`
+and `structural_attempt_model.json` under `data/processed/`. The report includes input
+and artifact hashes, fitted parameters, and all three evaluation modes. A repeat run
+produced byte-identical outputs. As an independent check, doubling the quadrature order
+to 128 on the 189,106 test sweep candidates changed raw probabilities by at most 0.017
+percentage points.
