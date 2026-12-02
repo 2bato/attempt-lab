@@ -300,3 +300,22 @@ to `-0.03 pp` with zero monotonicity violations. Keep pooled calibration for the
 general planner and per-slot calibration (`0.494 pp` third-deadlift ECE) as a
 selectable option for podium/third-deadlift replays.
 [Lab Log 05](log/05-stage2-feature-and-slot-upgrades.md)
+
+## ADR-022 Adopt Stage 1 v2 Heteroscedastic Priors and Tuned Stage 2
+
+**Status** — Accepted as the Stage 1 and Stage 2 benchmark models.
+
+Replace Stage 1's raw-kilogram heuristic with `StrengthV2Model`, which predicts
+log-strength residuals and Gamma-MLE log-variance via 5-fold lifter-grouped OOF
+cross-fitting inside `<= 2023` training data (plus 2024 scalar temperature
+calibration `tau = 1.0047`). Export strictly OOF Stage 1 predictions for `<= 2023`
+so Stage 2 receives zero in-sample Stage 1 overfitting.
+
+Feed Stage 1 v2 priors, `-1`-constrained `weight_over_career_pr`, and additional
+trajectory/cross-lift context into a regularized monotonic LightGBM (`lr=0.03`,
+`feature_fraction=0.8`, `lambda_l2=5.0`, early-stopped on `2023` at `988` trees).
+Selected on 2024 raw log loss (`0.41788` vs. `0.41916` reference), `v2_s1_v2_tuned`
+improved 2025–2026 test log loss to `0.41758` (`0.79103` ROC AUC, `0` monotonicity
+violations); retain `v2_s1_v2_fixed` (`2.12 MB`, `0.41797` test log loss, `0.163 pp`
+ECE) as the compact deployment option.
+[Lab Log 06](log/06-stage1-v2-heteroscedastic-priors.md)

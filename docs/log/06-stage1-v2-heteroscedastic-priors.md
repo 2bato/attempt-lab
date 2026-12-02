@@ -1,0 +1,63 @@
+# 06 — Stage 1 v2: Learned Heteroscedastic Log-Scale Priors
+
+Replacing Stage 1's closed-form raw-kilogram heuristic with a learned distributional model in log-strength (`StrengthV2Model`) cut overall 2025–2026 competition-best MAE from `13.69 kg` to **`11.96 kg`** (`-12.6%`), lowered Gaussian NLL from `4.366` to **`4.039`** (`CRPS 10.33 → 8.72 kg`), and scaled interval width naturally across bodyweights and strength quartiles.
+
+Feeding those out-of-fold Stage 1 v2 priors, `-1`-constrained `weight_over_career_pr`, and `2023`-early-stopped regularization into Stage 2 lowered 2025–2026 attempt log loss from `0.41846` to **`0.41758`** and pushed ROC AUC past `0.79` (**`0.79103`**) with **0 / 171,256** monotonicity violations ([ADR-022](../decisions.md#adr-022-adopt-stage-1-v2-heteroscedastic-priors-and-tuned-stage-2)).
+
+![Stage 1 v2: Learned Heteroscedastic Log-Scale Strength Priors](../figures/06_stage1_v2_heteroscedastic_priors.png)
+
+## Stage 1 v2 Architecture
+
+Stage 1 v1 (`strength.py`) anchored returning lifters solely to `last_best_kg` (adjusted only for heavier weigh-ins) and computed `gap_sd_kg` in **raw kilograms**, assigning nearly the same ~15.8 kg spread to a 60 kg lifter and a 120 kg lifter.
+
+Stage 1 v2 (`strength_v2.py`) models $\log(\text{best}_\ell)$ relative to the Stage 1 v1 anchor using `35` strictly causal features (same-lift trajectory including `career_pr_kg`, `history_log_volatility`, `history_log_best_slope`, `last_meet_bombed_lift`, `meets_last_365d`; cross-lift prior bests and `prior_total_kg`; plus `BodyweightKg`, `bodyweight_ratio`, `age_at_meet`, `Sex`, `is_ipf_affiliate`, and `40`-federation vocabulary):
+
+1. **5-fold lifter-grouped OOF cross-fitting (`<= 2023`):** Deterministic CRC32 assignment by `Name` ensures no lifter spans train and out-of-fold validation. Mean boosters (`num_leaves=63`, `300` rounds) predict log-residuals $\hat{\delta}$, and Gamma MLE variance boosters (`objective="gamma"`, `num_leaves=31`, `200` rounds) predict heteroscedastic log-variance from OOF squared residuals.
+2. **2024 scalar temperature calibration (`tau = 1.0047`):** Fitted on 2024 observed bests minimizing Gaussian NLL — confirming the OOF Gamma variance model was already well-calibrated (`tau ≈ 1.00`).
+3. **Zero Stage 2 leakage:** `strength_priors_v2.parquet` exports **OOF predictions** for all `<= 2023` training rows and final model predictions for `2024` validation and `2025–2026` test.
+
+## Stage 1 Held-Out Results (2025–2026, `551,560` Bests)
+
+| Cohort | Bests | v1 MAE (kg) | v2 MAE (kg) | v1 NLL | v2 NLL | v1 CRPS (kg) | v2 CRPS (kg) | v1 → v2 80% cov |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| Overall | 551,560 | 13.69 | **11.96** | 4.366 | **4.039** | 10.33 | **8.72** | 89.5% → 85.8% |
+| Cold start | 171,985 | 22.84 | **20.73** | 4.773 | **4.644** | 16.51 | **14.77** | 85.7% → **81.2%** |
+| Return ≤ 1 yr | 306,696 | 8.54 | **7.28** | 4.124 | **3.696** | 6.78 | **5.45** | 91.6% → 87.9% |
+| Return > 1 yr | 72,879 | 13.75 | **10.97** | 4.423 | **4.059** | 10.67 | **8.16** | 89.7% → 87.6% |
+
+Log-Normal NLL (evaluated with exact $-\log(\text{best}_\ell)$ Jacobian) likewise fell overall from `4.549` to **`4.228`**, and mean predictive SD tightened from `21.2 kg` to **`16.7 kg`**.
+
+### Heteroscedastic Calibration Across Strength Quartiles (Returning Lifters)
+
+Grouping returning lifters by pre-meet `last_best_kg` quartile within each lift shows why raw-kg SD failed lighter lifters:
+
+| Strength Quartile | v1 mean SD (kg) | v2 mean SD (kg) | v1 80% cov | v2 80% cov | v1 Gaussian NLL | v2 Gaussian NLL |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Q1 (lightest 25%) | 15.8 | **8.9** | 93.8% | **85.6%** | 4.265 | **3.433** |
+| Q2 | 15.8 | **11.0** | 91.3% | **87.6%** | 4.021 | **3.658** |
+| Q3 | 15.9 | **13.4** | 90.2% | **88.7%** | 4.097 | **3.881** |
+| Q4 (strongest 25%) | 15.8 | **15.1** | 89.7% | **89.6%** | 4.338 | **4.095** |
+
+### Case Study (`Qiming Fan` Deadlift Trajectory)
+- **Aug 2021** (returning after 588 days while gaining `87.5 → 99.1 kg`): Stage 1 v2 moved the prior up from `190 kg` to **`223.3 ± 23.2 kg`** (actual `225.0 kg`).
+- **Dec 2025** (1,035-day layoff + drop to `82.4 kg`): uncertainty widened appropriately to **`250.0 ± 30.5 kg`** (`295.0 kg` actual).
+- **Mar 2026** (90 days later): tightened immediately to **`293.7 ± 17.7 kg`** (`295.0 kg` actual).
+
+## Downstream Stage 2 Evaluation (History-Eligible Cohort, `1,139,679` Test Attempts)
+
+Replacing Stage 1 v1 (`strength_mean_kg`, `strength_sd_kg`) with Stage 1 v2's OOF/val/test priors, adding `-1`-constrained `weight_over_career_pr` and `8` pre-meet context features, and tuning regularization (`lr=0.03`, `feature_fraction=0.8`, `lambda_l2=5.0`, early-stopped on `2023` at `988` trees — keeping `2024` strictly untouched for calibration & selection):
+
+| Model | Size (MB) | Trees | 2024 raw LL | Test LL | Test Brier | Test ECE | Test AUC | DL3 AUC | DL3 >10% bias | Increasing steps |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `v2_s1_v1` (`ADR-021` ref) | 2.12 | 300 | 0.41916 | 0.41846 | 0.13309 | 0.226 pp | 0.78978 | 0.69281 | -0.03 pp | 0 / 171,256 |
+| `v2_s1_v2_fixed` | 2.12 | 300 | 0.41834 | 0.41797 | 0.13292 | **0.163 pp** | 0.79048 | 0.69372 | +0.70 pp | 0 / 171,256 |
+| **`v2_s1_v2_tuned` (selected)** | 6.83 | 988 | **0.41788** | **0.41758** | **0.13278** | 0.199 pp | **0.79103** | **0.69505** | +0.24 pp | 0 / 171,256 |
+
+With per-slot 2024 calibration on `v2_s1_v2_tuned`, third-deadlift ECE dropped from `0.786 pp` to **`0.533 pp`** (`DL3 >10%` bias `-0.19 pp`). Notice also that `v2_s1_v2_fixed` captures roughly half the log-loss gain (`0.41846 → 0.41797`, lowest overall ECE `0.163 pp`) in the same `2.12 MB` footprint if browser bundle size matters for `andrew.fan`.
+
+## Reproduction
+
+Run `make strength-v2`, `make strength-v2-figure`, and `make attempt-s1v2` after `make etl` and `make strength`.
+
+- Stage 1 v2 outputs: `strength_priors_v2.parquet` (`0960e8b5...`), `strength_v2_model.json`, `strength_v2_evaluation.json`.
+- Stage 2 integration outputs: `attempt_s1v2_models.json` (`efdce9ec...`), `attempt_s1v2_evaluation.json`.

@@ -32,6 +32,7 @@ DYNAMIC_LOAD_CONSTRAINTS = {
     "jump_pct": -1,
     "weight_over_opener": -1,
     "weight_over_typical_best": -1,
+    "weight_over_career_pr": -1,
 }
 ALL_MONOTONE_CONSTRAINTS = FEATURE_CONSTRAINTS | DYNAMIC_LOAD_CONSTRAINTS
 SEX_VALUES = ("F", "M", "Mx")
@@ -119,6 +120,15 @@ def attempt_features(
             .otherwise(None)
             .cast(pl.Float64)
             .alias("weight_over_typical_best")
+        )
+    if "weight_over_career_pr" in requested:
+        career_pr = pl.col("career_pr_kg")
+        derived.append(
+            pl.when(career_pr.is_finite() & (career_pr > 0))
+            .then(weight / career_pr)
+            .otherwise(None)
+            .cast(pl.Float64)
+            .alias("weight_over_career_pr")
         )
     if "sex_code" in requested:
         derived.append(
@@ -277,23 +287,58 @@ def _train_single_booster(
     federation_vocab: Sequence[str],
     boosting_rounds: int,
     num_leaves: int,
+    learning_rate: float = PARAMETERS["learning_rate"],
+    colsample_bytree: float = 1.0,
+    reg_lambda: float = 0.0,
+    early_stop_frame: pl.DataFrame | None = None,
+    early_stopping_rounds: int | None = None,
 ) -> Booster:
     import lightgbm as lgb
 
     constraints = [ALL_MONOTONE_CONSTRAINTS.get(name, 0) for name in feature_names]
     parameters = {
         **PARAMETERS,
+        "learning_rate": learning_rate,
         "num_leaves": num_leaves,
+        "feature_fraction": colsample_bytree,
+        "lambda_l2": reg_lambda,
         "monotone_constraints": constraints,
     }
     categoricals = [name for name in CATEGORICAL_FEATURES if name in feature_names]
+    rounds = boosting_rounds
+    if early_stop_frame is not None and early_stopping_rounds is not None:
+        sub_dataset = lgb.Dataset(
+            attempt_features(train, feature_names, federation_vocab).to_numpy(),
+            label=train["made"].to_numpy(),
+            feature_name=list(feature_names),
+            categorical_feature=categoricals,
+        )
+        es_dataset = lgb.Dataset(
+            attempt_features(early_stop_frame, feature_names, federation_vocab).to_numpy(),
+            label=early_stop_frame["made"].to_numpy(),
+            feature_name=list(feature_names),
+            categorical_feature=categoricals,
+            reference=sub_dataset,
+        )
+        es_booster = lgb.train(
+            parameters,
+            sub_dataset,
+            num_boost_round=boosting_rounds,
+            valid_sets=[es_dataset],
+            callbacks=[lgb.early_stopping(early_stopping_rounds, verbose=False)],
+        )
+        rounds = int(es_booster.best_iteration or boosting_rounds)
+        full_train = pl.concat([train, early_stop_frame])
+    else:
+        full_train = train
+
     dataset = lgb.Dataset(
-        attempt_features(train, feature_names, federation_vocab).to_numpy(),
-        label=train["made"].to_numpy(),
+        attempt_features(full_train, feature_names, federation_vocab).to_numpy(),
+        label=full_train["made"].to_numpy(),
         feature_name=list(feature_names),
         categorical_feature=categoricals,
     )
-    return lgb.train(parameters, dataset, num_boost_round=boosting_rounds)
+    return lgb.train(parameters, dataset, num_boost_round=rounds)
 
 
 def fit_attempt_model(
@@ -305,6 +350,11 @@ def fit_attempt_model(
     federation_vocab: tuple[str, ...] = (),
     boosting_rounds: int = BOOSTING_ROUNDS,
     num_leaves: int = PARAMETERS["num_leaves"],
+    learning_rate: float = PARAMETERS["learning_rate"],
+    colsample_bytree: float = 1.0,
+    reg_lambda: float = 0.0,
+    early_stop_frame: pl.DataFrame | None = None,
+    early_stopping_rounds: int | None = None,
     fit_slot_cal: bool = False,
 ) -> MonotonicAttemptModel:
     """Fit the constrained booster on training attempts and calibrate on validation."""
@@ -319,6 +369,11 @@ def fit_attempt_model(
         federation_vocab=federation_vocab,
         boosting_rounds=boosting_rounds,
         num_leaves=num_leaves,
+        learning_rate=learning_rate,
+        colsample_bytree=colsample_bytree,
+        reg_lambda=reg_lambda,
+        early_stop_frame=early_stop_frame,
+        early_stopping_rounds=early_stopping_rounds,
     )
     validation_scores = booster.predict(
         attempt_features(validation, feature_names, federation_vocab).to_numpy(),

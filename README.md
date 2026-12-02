@@ -62,6 +62,8 @@ Individual targets:
 - `make baseline` — fit the unconstrained LightGBM model and write `data/processed/naive_attempt_evaluation.json` from the existing attempt Parquet
 - `make strength` — export per-lift priors and score the fixed and gap-aware models on later meets
 - `make strength-figure` — regenerate the strength-prior case study figure
+- `make strength-v2` — fit 5-fold OOF Stage 1 v2 heteroscedastic log-scale priors and score against Stage 1 v1
+- `make strength-v2-figure` — regenerate `docs/figures/06_stage1_v2_heteroscedastic_priors.png`
 - `make monotonic` — regenerate the strength priors, fit and calibrate both constrained LightGBM variants, and write the evaluation and model bundle
 - `make structural` — regenerate the strength priors and backtest the latent-capacity model with and without attempt updates
 - `make attempt-context` — after `make monotonic`, compare earlier-attempt and completed-lift features on the same splits and load sweep
@@ -72,6 +74,7 @@ Individual targets:
 - `make attempt-capacity` — after `make attempt-longitudinal`, compare larger constrained boosters on the same history-eligible cohort
 - `make attempt-v2` — after `make attempt-capacity`, evaluate `-1`-constrained jump ratios, pre-meet context, and slot-partitioned boosters
 - `make attempt-v2-figure` — regenerate `docs/figures/05_stage2_progression_and_load_response.png`
+- `make attempt-s1v2` — evaluate Stage 2 with Stage 1 v2 priors, `weight_over_career_pr`, and `2023`-early-stopped tuning
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
@@ -98,6 +101,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Establish the history-eligible model benchmark and compare latest-best with full-history features ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history))
   - [x] Audit load-response sensitivity and compare larger constrained boosters ([ADR-020](docs/decisions.md#adr-020-benchmark-the-planner-with-load-response-sensitivity))
   - [x] Add constrained jump ratios, pre-meet context, and test slot-partitioned boosters ([Lab Log 05](docs/log/05-stage2-feature-and-slot-upgrades.md))
+  - [x] Upgrade Stage 1 to learned heteroscedastic log-scale priors and tune Stage 2 ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md))
   - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
