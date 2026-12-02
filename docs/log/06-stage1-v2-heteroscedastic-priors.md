@@ -215,3 +215,81 @@ Run `make smooth-response` after `make attempt-effort` to write
 `smooth_response_models.json` and `smooth_response_evaluation.json`. The smooth
 model payload and its metrics reproduced exactly when the run included the
 capacity-matched control.
+
+## Shared readiness, monotone splines, and historical weight choice
+
+### Shared meet-day readiness
+
+Use a single meet-day log-odds adjustment shared across squat, bench, and deadlift.
+Start with a zero-centered Normal prior with standard deviation 0.65 and update
+nine quadrature weights after each scorable result. The likelihood uses the earlier
+attempt's chronological expected make rate from the difficulty-adjusted history
+experiment. It clips the rate to 0.001–0.999 and adds the hypothesized readiness
+adjustment in log odds. The current attempt sees only evidence strictly before it in
+squat, bench, deadlift order. Add the posterior mean and spread to the 988-tree
+reference, with its training rows, other features, and settings held fixed.
+
+### Monotone spline
+
+Keep the compact smooth model's state inputs, 300-tree budget, and calibration.
+Replace the single slope in prior standard deviations with three nonnegative
+slopes for lighter, middle, and heavier loads. Use smooth transitions at the
+prior mean and one prior standard deviation above it, with width 0.25 standard
+deviations. The derivative is a nonpositive weighted sum of the three slopes, so
+the shape can bend while make probability remains non-increasing.
+
+### Historical weight choice
+
+Train a 150-round multiclass LightGBM to predict the observed jump band on a later
+attempt with a known previous result. Use the same load-independent state as the
+spline. The classes are repeat, positive jump up to 2.5%, 2.5–5%, 5–10%, and over
+10%. The frequency control uses training counts grouped by lift, slot, and previous
+result with one pseudo-count per class. Both distributions exclude repeats after
+makes. Compare multiclass log loss on later meets and measure the model disagreement
+about a 5 kg increase when either candidate's jump band has at
+most 5% estimated selection probability. The grid uses standard loads and observed
+choice scoring retains the recorded load precision.
+
+### Make-probability results
+
+| Model | 2024 raw log loss | 2025–2026 pooled log loss | Small third-deadlift jump log loss | Mean third-deadlift drop for +5 kg (pp) |
+| --- | ---: | ---: | ---: | ---: |
+| Strength-relative reference | 0.417307 | 0.417102 | 0.67834 | 8.07 |
+| Shared readiness | 0.417241 | 0.417023 | 0.67813 | 8.06 |
+| Compact LightGBM | 0.419191 | 0.418642 | 0.67878 | 7.20 |
+| Single-slope logistic curve | 0.419987 | 0.419493 | 0.68168 | 3.42 |
+| Monotone spline | 0.419863 | 0.419326 | 0.68221 | 3.53 |
+
+All five models score the same 1,139,679 test attempts. Readiness won the raw
+2024 selection and reduced pooled test log loss by 0.000078. Its raw test log
+loss was effectively tied with the reference (0.417002 versus 0.416987).
+For small third-deadlift jumps, the pooled bias after a make fell from +6.45
+to +6.18 percentage points and bias after a miss moved from −6.68 to −7.05
+points. Keep the strength-relative model as the working make-probability baseline
+and the readiness model for a fresh comparison.
+
+The spline improved overall log loss relative to the single-slope model and
+lagged the compact LightGBM at the same tree budget. Both smooth models showed
+substantially shallower fixed-state curves. All models passed the 171,256 test
+standard-load comparisons before and after calibration.
+
+### Choice-support results
+
+| 2025–2026 choice metric | Frequency control | Context model |
+| --- | ---: | ---: |
+| Jump-band log loss | 0.98979 | 0.80555 |
+| Top-band accuracy | 59.31% | 65.11% |
+| Third-deadlift jump-band log loss | 1.09237 | 0.94553 |
+
+The test includes 756,370 later attempts with known previous loads and outcomes.
+For third deadlifts, the model estimated a mean selection rate of 1.52% among
+the legal state-band pairs it scored at 5% or below. Those bands were selected
+1.68% of the time. Of the 15,202 fixed-state third-deadlift load pairs separated
+by 5 kg, 4,226 had at least one candidate in a band estimated at 5% or below.
+The reference and spline predictions for the 5 kg drop differed by 8.17 points
+on average in those pairs, compared with 4.78 points in the other pairs.
+Retain choice probabilities as a measure of historical support at the band level.
+The curve disagreement describes sensitivity at candidate weights.
+
+Run `make model-alternatives` after `make smooth-response`. It writes
+`model_alternatives_models.json` and `model_alternatives_evaluation.json`.
