@@ -1,11 +1,19 @@
-"""Build causal per-lift histories from OpenPowerlifting meet results."""
+"""Predict a lift's next competition best using strictly earlier results."""
+
+from datetime import date, timedelta
 
 import polars as pl
 
-from attempt_lab.config import LIFT_COLUMN_PREFIX
+from attempt_lab.config import LIFT_COLUMN_PREFIX, TRAIN_END_DATE
 
 MEET_COLUMNS = ["meet_entry_id", "Name", "Date", "split", "Sex"]
 LIFTER_LIFT = ["Name", "lift"]
+MIN_OBSERVATIONS = 30
+MIN_SD_KG = 2.5
+DAYS_PER_YEAR = 365.25
+# A broad starting distribution for the earliest dates with no usable population sample.
+INITIAL_MEAN_KG = 100.0
+INITIAL_SD_KG = 75.0
 
 
 def lift_outcomes(meets: pl.LazyFrame) -> pl.LazyFrame:
@@ -50,3 +58,104 @@ def add_lift_history(outcomes: pl.DataFrame) -> pl.DataFrame:
         )
         .with_columns((pl.col("Date") - pl.col("last_best_date")).dt.total_days().alias("gap_days"))
     )
+
+
+def _attach_training_totals(
+    rows: pl.DataFrame,
+    groups: list[str],
+    totals: list[pl.Expr],
+) -> pl.DataFrame:
+    """Join expanding sufficient statistics, frozen at the end of training."""
+    training_end = date.fromisoformat(TRAIN_END_DATE)
+    stats_date = "_stats_date"
+    pooled = (
+        rows.filter(pl.col("Date") <= training_end)
+        .group_by(*groups, pl.col("Date").alias(stats_date))
+        .agg(*totals)
+        .sort(stats_date)
+        .with_columns(pl.exclude(*groups, stats_date).cum_sum().over(groups))
+    )
+    # _fit_before is nondecreasing in Date because it is clamped to the cutoff.
+    return rows.join_asof(
+        pooled,
+        left_on="_fit_before",
+        right_on=stats_date,
+        by=groups,
+        allow_exact_matches=False,
+        check_sortedness=False,
+    ).drop(stats_date)
+
+
+def _population_parameters(suffix: str) -> tuple[pl.Expr, pl.Expr]:
+    count = pl.col(f"_population_count_{suffix}")
+    mean = pl.col(f"_population_sum_{suffix}") / count
+    variance = (pl.col(f"_population_sq_sum_{suffix}") / count - mean**2).clip(
+        lower_bound=MIN_SD_KG**2
+    )
+    return pl.when(count >= MIN_OBSERVATIONS).then(mean), pl.when(count >= MIN_OBSERVATIONS).then(
+        variance
+    )
+
+
+def _population_totals(suffix: str) -> list[pl.Expr]:
+    best = pl.col("best_kg").filter(pl.col("last_best_kg").is_null())
+    return [
+        best.count().cast(pl.Int64).alias(f"_population_count_{suffix}"),
+        best.sum().alias(f"_population_sum_{suffix}"),
+        (best**2).sum().alias(f"_population_sq_sum_{suffix}"),
+    ]
+
+
+def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
+    """Predict with a fixed spread and with a spread that grows with the reporting gap."""
+    cutoff = date.fromisoformat(TRAIN_END_DATE) + timedelta(days=1)
+    rows = history.with_columns(
+        pl.min_horizontal(pl.col("Date"), pl.lit(cutoff)).alias("_fit_before"),
+        (pl.col("gap_days") / DAYS_PER_YEAR).alias("_gap_years"),
+        ((pl.col("best_kg") - pl.col("last_best_kg")) ** 2).alias("_sq_error"),
+    ).sort("_fit_before")
+    eligible_gaps = pl.col("_gap_years").filter(pl.col("_sq_error").is_not_null())
+    pooled = _attach_training_totals(
+        rows,
+        ["lift"],
+        [
+            *_population_totals("lift"),
+            pl.col("_sq_error").count().cast(pl.Int64).alias("_warm_count"),
+            pl.col("_sq_error").sum().alias("_warm_sq_error_sum"),
+            eligible_gaps.sum().alias("_gap_sum"),
+            (eligible_gaps**2).sum().alias("_gap_sq_sum"),
+            (pl.col("_gap_years") * pl.col("_sq_error")).sum().alias("_gap_times_error_sum"),
+        ],
+    )
+    pooled = _attach_training_totals(pooled, ["lift", "Sex"], _population_totals("sex"))
+    sex_mean, sex_variance = _population_parameters("sex")
+    lift_mean, lift_variance = _population_parameters("lift")
+    population_mean = pl.coalesce(sex_mean, lift_mean, INITIAL_MEAN_KG)
+    population_variance = pl.coalesce(sex_variance, lift_variance, INITIAL_SD_KG**2)
+
+    count = pl.col("_warm_count")
+    mse = pl.col("_warm_sq_error_sum") / count
+    mean_gap = pl.col("_gap_sum") / count
+    gap_variance = pl.col("_gap_sq_sum") / count - mean_gap**2
+    gap_error_covariance = pl.col("_gap_times_error_sum") / count - mean_gap * mse
+    growth = (
+        pl.when(gap_variance > 1e-12)
+        .then((gap_error_covariance / gap_variance).clip(lower_bound=0))
+        .otherwise(0)
+    )
+    initial_variance = (mse - growth * mean_gap).clip(lower_bound=MIN_SD_KG**2)
+    warm = pl.col("last_best_kg").is_not_null()
+    fit_available = warm & (count >= MIN_OBSERVATIONS)
+    return pooled.with_columns(
+        pl.coalesce(pl.col("last_best_kg"), population_mean).alias("prior_mean_kg"),
+        pl.when(fit_available)
+        .then(mse.clip(lower_bound=MIN_SD_KG**2))
+        .otherwise(population_variance)
+        .sqrt()
+        .alias("fixed_sd_kg"),
+        pl.when(fit_available)
+        .then(initial_variance + growth * pl.col("_gap_years"))
+        .otherwise(population_variance)
+        .sqrt()
+        .alias("gap_sd_kg"),
+    ).select(*history.columns, "prior_mean_kg", "fixed_sd_kg", "gap_sd_kg")

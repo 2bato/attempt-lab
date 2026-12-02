@@ -3,9 +3,11 @@
 from datetime import date
 
 import polars as pl
+import pytest
 
 from attempt_lab.config import LIFT_COLUMN_PREFIX
-from attempt_lab.models.strength import add_lift_history, lift_outcomes
+from attempt_lab.models import strength
+from attempt_lab.models.strength import add_lift_history, add_strength_priors, lift_outcomes
 
 
 def test_lift_history_excludes_same_day_and_future_results() -> None:
@@ -50,3 +52,33 @@ def test_targets_keep_fractional_makes_and_distinguish_misses_from_missing() -> 
         ("bench", None, True),
         ("deadlift", None, False),
     ]
+
+
+def test_population_and_spread_use_strictly_earlier_training_dates(monkeypatch) -> None:
+    monkeypatch.setattr(strength, "MIN_OBSERVATIONS", 2)
+    history = pl.DataFrame(
+        {
+            "meet_entry_id": list(range(8)),
+            "Date": [
+                date(2023, 1, 1),
+                date(2023, 1, 1),
+                date(2023, 2, 1),
+                date(2023, 7, 1),
+                date(2024, 1, 1),
+                date(2024, 1, 1),
+                date(2025, 1, 1),
+                date(2025, 1, 1),
+            ],
+            "lift": ["squat"] * 8,
+            "Sex": ["F"] * 7 + ["Mx"],
+            "best_kg": [80.0, 100.0, 105.0, 135.0, 500.0, 100.0, 200.0, 90.0],
+            "last_best_kg": [None, None, 100.0, 105.0, 100.0, 100.0, None, None],
+            "gap_days": [None, None, 31, 150, 50, 400, None, None],
+        }
+    )
+    priors = add_strength_priors(history).sort("meet_entry_id")
+    assert priors["prior_mean_kg"].to_list() == [100, 100, 100, 105, 100, 100, 90, 90]
+    assert priors["fixed_sd_kg"][4] == pytest.approx((462.5) ** 0.5)
+    assert priors["fixed_sd_kg"][4] == priors["fixed_sd_kg"][5]
+    assert priors["gap_sd_kg"][4] < priors["gap_sd_kg"][5]
+    assert priors["fixed_sd_kg"][6:].to_list() == [10.0, 10.0]

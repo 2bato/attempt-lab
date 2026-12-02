@@ -1,4 +1,4 @@
-.PHONY: download etl audit baseline test lint all
+.PHONY: download etl audit baseline strength test lint all
 
 download:
 	uv run python -m attempt_lab.data.download
@@ -11,6 +11,9 @@ audit:
 
 baseline:
 	uv run --locked --extra modeling python -m attempt_lab.models.naive
+
+strength:
+	uv run --locked python -m attempt_lab.eval.strength
 
 test:
 	uv run pytest -v
