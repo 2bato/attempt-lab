@@ -78,6 +78,7 @@ Individual targets:
 - `make attempt-effort` — after `make attempt-s1v2`, compare strength-relative earlier-attempt features, including calibration on small third-deadlift jumps
 - `make attempt-reliability` — after `make attempt-effort`, compare make-rate history adjusted for the difficulty of past loads
 - `make smooth-response` — after `make attempt-effort`, compare a contextual logistic load curve with the working LightGBM reference
+- `make model-alternatives` — after `make smooth-response`, compare shared readiness, monotone splines, and historical jump selection
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
