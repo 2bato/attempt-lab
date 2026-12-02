@@ -15,7 +15,7 @@ for each experiment in its lab log. [Milestone checklist](../README.md#milestone
 - **Consequences:** Cleaner physiological and ruleset homogeneity, direct alignment with drug-tested IPF/CPU/USAPL competition, and still ~749K deduped entries (~6.65M taken attempts). Untested, single-lift, and equipped slices remain clean future extensions.
 
 ## ADR-002: Retain Bomb-Outs (`Place == "DQ"`) and Exclude `NS` / `G` / `DD`
-- **Status:** Accepted (Milestone 1)
+- **Status:** Original Milestone 1 cohort. Guest exclusion was superseded by [ADR-009](#adr-009-include-guests-in-performance-data).
 - **Context:** Standard analyses often filter on `TotalKg.is_not_null()`, which silently discards every lifter who bombed out (0/3 on at least one lift).
 - **Decision:** Exclude only `Place` in `{"NS", "G", "DD"}` (no-shows, guest lifters without standard placing, doping/rule disqualifications unrelated to attempt execution) and **explicitly keep `Place == "DQ"`** and rows with taken attempts even when `TotalKg` is null.
 - **Consequences:** Preserves true tail-risk / bomb-out probabilities required by the Stage 3 MDP. Requires careful handling of null `TotalKg` in Stage 1 evaluation (e.g., evaluating per-lift bests or censored likelihoods).
@@ -25,6 +25,10 @@ for each experiment in its lab log. [Milestone checklist](../README.md#milestone
 - **Context:** A lifter entering both Junior and Open divisions at the same meet generates two rows in OpenPowerlifting with identical `Squat1Kg..Deadlift3Kg` values.
 - **Decision:** Deduplicate on `(Name, Date, MeetName, Federation, Equipment, Event)` using a deterministic tie-break (most non-null attempts, non-null total, lowest numeric place, lexicographical division) while storing `divisions_count`.
 - **Consequences:** Prevents double-counting attempts in training/calibration and avoids leaking same-meet outcomes inside longitudinal features.
+
+Deduplication chooses the physical performance from available attempts and totals. One lifter can meet eligibility for several divisions at the same age. For example, IPF Junior covers the calendar years a lifter turns 19 through 23 and Open eligibility starts in the year they turn 19. [IPF Technical Rulebook, p. 5](https://www.powerlifting.sport/fileadmin/ipf/data/rules/technical-rules/english/2026_IPF_Technical_Rulebook__effective_01_March_2026__v3.pdf#page=5)
+
+Age and division are absent from the current prediction features. OpenPowerlifting records age separately and describes `Division` as federation-specific text. Before adding age, reconcile age metadata independently of the row chosen for attempt results. In the guest-inclusive snapshot, 89 of 47,714 duplicate groups have conflicting non-null ages. Assess age-related prediction error without treating Open entry as evidence of elite Junior ability. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
 
 ## ADR-004: Strict Chronological Splits (`<=2023` / `2024` / `>=2025`)
 - **Status:** Accepted (Milestone 1)
@@ -94,3 +98,14 @@ benchmark uses the actual recorded weigh-ins.
 Evaluate the adjustment at the same uncertainty as the gap-aware prior to isolate its
 effect on the mean. Keep the unadjusted estimate available because the shared adjustment
 worsened predictions for lighter weigh-ins on both held-out splits. [Lab Log 03 follow-up](log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes)
+
+## ADR-009 Include Guests in Performance Data
+
+**Status** — In use for attempt and strength modeling.
+
+The original ETL excluded guests in the placing filter. OpenPowerlifting uses `G` for
+successful lifters who were ineligible for awards. Guest performances with attempt data
+belong in the strength and make-probability cohorts. Deduplicate them with other entries
+for the same performance and retain the recorded place code. Treat a guest designation
+as a successful total for bomb-out metrics when the total field is missing. A future
+podium replay needs the actual placing eligibility for its division. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)

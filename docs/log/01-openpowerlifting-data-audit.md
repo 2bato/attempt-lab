@@ -1,5 +1,13 @@
 # 01 — OpenPowerlifting Data Audit & The Selection-Bias Paradox
 
+## Later cohort revision
+
+The original audit below used the guest-excluding cohort. Rebuilding the same snapshot
+with guests gives 757,018 physical meet entries and 6,713,834 taken attempts, up from
+749,412 and 6,646,488. The rebuilt table contains 7,611 guest entries. Five performances
+previously represented by a `DQ` division entry now use a guest entry with a recorded
+total. The historical audit and figures describe the original cohort. [ADR-009](../decisions.md#adr-009-include-guests-in-performance-data)
+
 Before training a single model, we built a reproducible Polars + DuckDB pipeline over the full OpenPowerlifting bulk export (`openpowerlifting-2026-11-28-8f6b8c6a.csv`, `834.5 MB` uncompressed) to canonicalize drug-tested Raw SBD entries, preserve tail risk, and measure the exact selection bias Stage 2 must overcome.
 
 ## 1. Ingestion & Deduplication Funnel

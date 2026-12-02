@@ -83,7 +83,7 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "Date": "2024-06-01",
                 "MeetName": "Nationals",
             },
-            # Excluded Place codes (NS, G, DD), untested rows, and non-Raw / non-SBD rows
+            # Excluded place codes, untested rows, and non-Raw / non-SBD rows
             {
                 "Name": "Lifter B",
                 "Sex": "F",
@@ -151,6 +151,34 @@ def test_deduplication_and_longitudinal_causality() -> None:
     assert sq_first_meet["jump_kg"].to_list() == [None, 10.0, 10.0]
 
 
+def test_guest_performances_are_retained_and_deduplicated() -> None:
+    guest = {
+        "Name": "Guest Lifter",
+        "Event": "SBD",
+        "Equipment": "Raw",
+        "Tested": "Yes",
+        "Squat1Kg": 150.0,
+        "Bench1Kg": 90.0,
+        "Deadlift1Kg": 180.0,
+        "Place": "G",
+        "Date": "2024-06-01",
+        "MeetName": "Open",
+        "Federation": "CPU",
+    }
+    raw = _synthetic_raw_df(
+        [
+            guest,
+            {**guest, "Name": "Two Divisions", "Division": "Guest", "TotalKg": 420.0},
+            {**guest, "Name": "Two Divisions", "Division": "Open", "Place": "1", "TotalKg": 420.0},
+        ]
+    )
+    meets, attempts, summary = transform_raw_frame(raw)
+    assert meets.sort("Name").select("Place", "is_bombout").rows() == [("G", False), ("1", False)]
+    assert summary["guest_retained_rows"] == 1
+    assert summary["multi_division_extra_rows"] == 1
+    assert attempts.filter(pl.col("Name") == "Guest Lifter")["made"].sum() == 3
+
+
 def test_same_day_meets_do_not_leak_prior_count() -> None:
     """Two distinct meets on the same Date must share the same strictly-earlier prior_meet_count."""
     raw = _synthetic_raw_df(
@@ -213,9 +241,14 @@ def test_processed_dataset_invariants() -> None:
     assert n_unique_keys == meets.height
     assert meets.filter(pl.col("Tested").is_null() | (pl.col("Tested") != "Yes")).height == 0
 
-    # 2. DQ retained, NS/G/DD absent
+    # 2. DQ retained, guest status is not a bomb-out, NS/DD absent
     assert meets.filter(pl.col("Place") == "DQ").height > 0
-    assert meets.filter(pl.col("Place").is_in(["NS", "G", "DD"])).height == 0
+    assert (
+        meets.filter(
+            pl.col("Place").is_in(["NS", "DD"]) | ((pl.col("Place") == "G") & pl.col("is_bombout"))
+        ).height
+        == 0
+    )
 
     # 3. Disjoint, chronological splits
     split_bounds = (
@@ -240,8 +273,9 @@ def test_processed_dataset_invariants() -> None:
         == 0
     )
     assert (
-        meets.filter((pl.col("prior_meet_count") > 0) & pl.col("days_since_prev_meet").is_null())
-        .height
+        meets.filter(
+            (pl.col("prior_meet_count") > 0) & pl.col("days_since_prev_meet").is_null()
+        ).height
         == 0
     )
 

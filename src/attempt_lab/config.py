@@ -30,4 +30,4 @@ LIFT_COLUMN_PREFIX = {
     "bench": "Bench",
     "deadlift": "Deadlift",
 }
-EXCLUDED_PLACES = ("NS", "G", "DD")
+EXCLUDED_PLACES = ("NS", "DD")

@@ -180,9 +180,10 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
                 .then(pl.lit("val"))
                 .otherwise(pl.lit("test"))
                 .alias("split"),
-                ((pl.col("Place") == "DQ").fill_null(False) | pl.col("TotalKg").is_null()).alias(
-                    "is_bombout"
-                ),
+                (
+                    (pl.col("Place") == "DQ").fill_null(False)
+                    | (pl.col("TotalKg").is_null() & ~(pl.col("Place") == "G").fill_null(False))
+                ).alias("is_bombout"),
             ]
         )
         .sort(["Date", "MeetName", "Federation", "Name"])
@@ -311,6 +312,7 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
         "deduped_meet_entries": deduped_rows,
         "multi_division_extra_rows": multi_division_extra_rows,
         "dq_retained_rows": meets.filter(pl.col("Place") == "DQ").height,
+        "guest_retained_rows": meets.filter(pl.col("Place") == "G").height,
         "bombout_rows": meets.filter(pl.col("is_bombout")).height,
         "unique_lifters": meets.select(pl.col("Name").n_unique()).item(),
         "total_attempt_slots": attempts.height,
