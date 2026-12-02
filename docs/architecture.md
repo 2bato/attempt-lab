@@ -47,6 +47,10 @@ Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet st
 - **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and monotonicity verification on a fixed sweep of standard loads. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
 - **Planner starting point.** The first Stage 3 benchmark uses calibrated LightGBM. The structural model provides an interpretable comparison for updating after attempts. [ADR-014](decisions.md#adr-014-start-the-planner-with-calibrated-lightgbm)
 - **Meet-day context.** An expanded LightGBM variant uses earlier same-lift outcomes and completed squat and bench results as they become available. Its load constraints and evaluation follow the existing protocol. [ADR-015](decisions.md#adr-015-use-earlier-results-as-meet-day-context)
+- **Competition history.** The history-eligible model also uses earlier same-lift bests
+  and outcomes to describe progression and make rates. These features are available
+  before the meet and stay fixed across candidate weights.
+  [ADR-019](decisions.md#adr-019-include-earlier-meets-in-the-attempt-model)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine
 - **Eligibility.** A lift requires a recorded make on a strictly earlier meet date.

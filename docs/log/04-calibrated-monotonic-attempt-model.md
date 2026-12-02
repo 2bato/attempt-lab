@@ -230,3 +230,44 @@ The refit modestly improved overall log loss in both windows. Changing the calib
 cohort alone had a small overall effect and increased third-deadlift log loss. A
 planner backtest needs the history-eligible baseline and calibration metrics by slot.
 These diagnostic scores cover observed weights on the existing data snapshot.
+
+## Using the full recorded competition history
+
+Keep the latest-best prior, the meet-day features, and the LightGBM settings fixed.
+Add six inputs from strictly earlier dates for the same lifter and lift. Use the count
+of successful dates, the weighted geometric mean and annual log trend of their bests,
+and weighted make rates for openers, seconds, and thirds. Use one best per date and
+all recorded makes and misses in the first three slots. A result one year older has
+half the weight. A single successful date supplies a level and the trend starts with
+two dates. [ADR-019](../decisions.md#adr-019-include-earlier-meets-in-the-attempt-model)
+
+Train both models on the same 2,336,616 attempts through 2023 and fit pooled
+isotonic maps on the same 603,933 attempts in 2024. Select by raw 2024 log loss.
+Score both calibrated models on 1,139,679 attempts from 2025–2026, representing
+68.6% of valid attempts in that window. The latest-best comparison reproduces the
+earlier diagnostic refit's overall test log loss.
+
+| Metric | Latest best | Full history |
+| --- | ---: | ---: |
+| 2024 raw log loss | 0.42668 | 0.42424 |
+| Test calibrated log loss | 0.42568 | 0.42294 |
+| Test ROC AUC | 0.77966 | 0.78393 |
+| Test ECE (pp) | 0.226 | 0.234 |
+| Test log loss, one prior best | 0.44755 | 0.44597 |
+| Test log loss, multiple prior bests | 0.41773 | 0.41457 |
+| Test third-deadlift log loss | 0.63397 | 0.62971 |
+| Test third-deadlift ROC AUC | 0.67243 | 0.68047 |
+| Test third-deadlift ECE (pp) | 1.836 | 1.581 |
+| Test increasing load steps | 0 | 0 |
+
+Test log loss fell by 0.64%. The gain was larger for lifters with multiple earlier
+bests. Pooled calibration error rose slightly, while third-deadlift calibration error
+fell. Both models passed all 171,256 adjacent standard-load comparisons on the test
+cohort before and after calibration. The results measure probability forecasts at
+historically chosen weights.
+
+Run `make attempt-longitudinal` to rebuild the priors and write
+`longitudinal_attempt_models.json` and `longitudinal_attempt_evaluation.json`
+under `data/processed/`. The report records the input and model hashes, eligibility
+counts by split, model settings, and calibrated scores by lift, slot, and history size.
+A second run reproduced both artifacts byte-for-byte.

@@ -249,3 +249,17 @@ Use attempts with prior same-lift history for the new model baseline, pooled cal
 and planner replay. The calibration fit should reflect the lifters the planner serves.
 Retain the complete historical data and count the share of valid attempts excluded by
 the history requirement to report coverage.
+
+## ADR-019 Include Earlier Meets in the Attempt Model
+
+**Status** — Selected on 2024 raw log loss for the history-eligible planner benchmark.
+
+Add each lift's track record to the latest-best model. Summarize strictly earlier
+competition dates with the count of bests, the recent strength level and trend, and
+prior make rates by attempt number. Give recent results more weight with a one-year
+half-life. Keep the history inputs fixed when scoring candidate weights.
+
+The same-cohort comparison improved overall log loss on both chronological splits
+and improved held-out ranking on all three third attempts. Use the full-history
+LightGBM as the candidate for the first planner replay.
+[Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history)
