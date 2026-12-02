@@ -40,7 +40,12 @@ HAS_HISTORY = pl.col("history_best_count") > 0
 MEET_DAY_FEATURES = SAME_LIFT_FEATURES + COMPLETED_LIFT_FEATURES
 
 
-def _score_subgroups(attempts: pl.LazyFrame, saved: dict) -> dict:
+def attach_history_context(attempts: pl.LazyFrame, contexts: pl.DataFrame) -> pl.LazyFrame:
+    joined = attach_strength_prior(attempts, contexts, PRIOR_VARIANT)
+    return attach_longitudinal_history(attach_completed_lifts(attach_same_lift_history(joined)))
+
+
+def score_subgroups(attempts: pl.LazyFrame, saved: dict) -> dict:
     model = MonotonicAttemptModel.from_dict(saved)
     by_split = {}
     for split in ("val", "test"):
@@ -65,9 +70,7 @@ def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
 
     attempts, contexts, prior_policy, provenance = load_attempt_inputs(processed_dir)
     print("Building chronological history and the shared attempt cohort ...", flush=True)
-    joined = attach_strength_prior(attempts, contexts, PRIOR_VARIANT)
-    meet_day = attach_completed_lifts(attach_same_lift_history(joined))
-    history = attach_longitudinal_history(meet_day).collect().lazy()
+    history = attach_history_context(attempts, contexts).collect().lazy()
     counts = (
         eligible_attempts(history)
         .group_by("split")
@@ -87,7 +90,7 @@ def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
         summary, models[variant] = fit_and_evaluate(returning, context_features=context_features)
         results[variant] = {
             **summary,
-            "calibrated_subgroups": _score_subgroups(returning, models[variant]),
+            "calibrated_subgroups": score_subgroups(returning, models[variant]),
         }
 
     selection = {"split": "val", "metric": "raw_log_loss", "model": select_context_model(results)}
