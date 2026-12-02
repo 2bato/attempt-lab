@@ -1,4 +1,4 @@
-.PHONY: download etl audit baseline strength strength-figure monotonic test lint all
+.PHONY: download etl audit baseline strength strength-figure monotonic structural test lint all
 
 download:
 	uv run python -m attempt_lab.data.download
@@ -20,6 +20,9 @@ strength-figure: strength
 
 monotonic: strength
 	uv run --locked --extra modeling python -m attempt_lab.eval.monotonic
+
+structural: strength
+	uv run --locked python -m attempt_lab.eval.structural
 
 test:
 	uv run pytest -v

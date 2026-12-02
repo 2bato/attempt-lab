@@ -6,7 +6,7 @@ import numpy as np
 import polars as pl
 import pytest
 
-from attempt_lab.eval.monotonic import _assert_matching_meets, _strength_contexts
+from attempt_lab.eval.attempt_backtest import _assert_matching_meets, _strength_contexts
 from attempt_lab.models.monotonic import (
     FEATURE_CONSTRAINTS,
     PROBABILITY_FLOOR,

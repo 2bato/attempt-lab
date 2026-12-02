@@ -5,6 +5,7 @@ import polars as pl
 import pytest
 from scipy.special import ndtr
 
+from attempt_lab.eval.structural import attach_opener_evidence
 from attempt_lab.models.structural import (
     STATE_COLUMNS,
     CapacityParameters,
@@ -50,3 +51,24 @@ def test_fixed_history_prediction_is_monotone_and_round_trips() -> None:
     assert np.array_equal(
         StructuralAttemptModel.from_dict(model.to_dict()).predict(frame), predictions
     )
+
+
+def test_opener_evidence_appears_only_on_the_third_slot_of_the_same_lift() -> None:
+    attempts = pl.DataFrame(
+        {
+            "meet_entry_id": [1, 1, 1, 1, 1],
+            "lift": ["squat", "squat", "squat", "bench", "bench"],
+            "attempt_num": [1, 2, 3, 1, 3],
+            "is_taken": [True, False, True, False, True],
+            "weight_kg": [200.0, None, 205.0, None, 115.0],
+            "made": [0, None, 1, None, 1],
+        }
+    ).with_columns(pl.col("attempt_num").cast(pl.Int8))
+    evidence = attach_opener_evidence(attempts.lazy()).collect()
+    assert evidence.select("opener_weight_kg", "opener_made").rows() == [
+        (None, None),
+        (None, None),
+        (200.0, 0),
+        (None, None),
+        (None, None),
+    ]
