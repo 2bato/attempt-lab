@@ -67,6 +67,7 @@ Individual targets:
 - `make attempt-context` — after `make monotonic`, compare earlier-attempt and completed-lift features on the same splits and load sweep
 - `make attempt-calibration` — after `make attempt-context`, compare pooled and per-slot calibration with the saved booster
 - `make cold-bodyweight` — after `make attempt-context`, backtest bodyweight-aware cold-start strength and opener predictions
+- `make attempt-longitudinal` — compare the latest-best and full-history models on attempts with a prior same-lift make
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
