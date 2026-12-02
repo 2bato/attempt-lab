@@ -32,6 +32,17 @@ NUM_SLOTS = 3
 NUM_PREVIOUS_OUTCOMES = 3
 NUM_GROUPS = len(LIFTS) * NUM_SLOTS * NUM_PREVIOUS_OUTCOMES
 LOAD_FEATURES = {name for name, constraint in ALL_MONOTONE_CONSTRAINTS.items() if constraint == -1}
+SPLINE_KNOTS = (0.0, 1.0)
+SPLINE_WIDTH = 0.25
+
+
+def _load_basis(z: NDArray[np.float64], knots: tuple[float, ...]) -> NDArray[np.float64]:
+    if not knots:
+        return -z
+    hinges = [SPLINE_WIDTH * np.logaddexp(0, (z - knot) / SPLINE_WIDTH) for knot in knots]
+    return -np.column_stack(
+        [z - hinges[0], *(a - b for a, b in zip(hinges[:-1], hinges[1:], strict=True)), hinges[-1]]
+    )
 
 
 def _group_indices(frame: pl.DataFrame) -> NDArray[np.int64]:
@@ -86,15 +97,15 @@ def _fit_group_curves(
     offset: NDArray[np.float64],
 ) -> NDArray[np.float64]:
     """Pool sparse previous-outcome groups toward their lift and attempt slot."""
-    curves = np.empty((NUM_GROUPS, 2))
+    size = 2 if x.ndim == 1 else x.shape[1] + 1
+    curves = np.empty((NUM_GROUPS, size))
     slot_indices = groups // NUM_PREVIOUS_OUTCOMES
-    pooled = _fit_logit(x, made, offset=offset, ridge=CURVE_RIDGE)
+    fit = _fit_logit if x.ndim == 1 else _fit_spline_logit
+    pooled = fit(x, made, offset=offset, center=(0.0, *([1.0] * (size - 1))), ridge=CURVE_RIDGE)
     for slot_group in range(NUM_GROUPS // NUM_PREVIOUS_OUTCOMES):
         in_slot = slot_indices == slot_group
         slot_fit = (
-            _fit_logit(
-                x[in_slot], made[in_slot], offset=offset[in_slot], center=pooled, ridge=CURVE_RIDGE
-            )
+            fit(x[in_slot], made[in_slot], offset=offset[in_slot], center=pooled, ridge=CURVE_RIDGE)
             if in_slot.any()
             else pooled
         )
@@ -105,10 +116,49 @@ def _fit_group_curves(
             if not rows.any() or np.array_equal(rows, in_slot):
                 curves[group] = slot_fit
             else:
-                curves[group] = _fit_logit(
+                curves[group] = fit(
                     x[rows], made[rows], offset=offset[rows], center=slot_fit, ridge=CURVE_RIDGE
                 )
     return curves
+
+
+def _fit_spline_logit(
+    x: NDArray[np.float64],
+    made: NDArray,
+    *,
+    offset: NDArray[np.float64],
+    center: Sequence[float],
+    ridge: float,
+) -> NDArray[np.float64]:
+    target = np.asarray(center, dtype=np.float64)
+
+    def loss_and_gradient(params: NDArray[np.float64]) -> tuple[float, NDArray[np.float64]]:
+        logits = offset + params[0] + x @ params[1:]
+        errors = expit(logits) - made
+        deviations = params - target
+        loss = np.logaddexp(0, logits) - made * logits
+        gradient = np.r_[errors.sum(), x.T @ errors] + ridge * deviations
+        return float((loss.sum() + 0.5 * np.dot(deviations, deviations) * ridge) / made.size), (
+            gradient / made.size
+        )
+
+    fit = minimize(
+        loss_and_gradient,
+        target,
+        jac=True,
+        method="L-BFGS-B",
+        bounds=[(None, None), *([(MIN_SLOPE, None)] * x.shape[1])],
+        options={"gtol": 1e-8},
+    )
+    if not fit.success or not np.isfinite(fit.x).all():
+        raise ValueError(f"Monotone spline fit failed: {fit.message}")
+    return fit.x
+
+
+def _curve_logit(x: NDArray[np.float64], coefficients: NDArray[np.float64]) -> NDArray[np.float64]:
+    if x.ndim == 1:
+        return coefficients[:, 0] + coefficients[:, 1] * x
+    return coefficients[:, 0] + (coefficients[:, 1:] * x).sum(axis=1)
 
 
 @dataclass(frozen=True)
@@ -117,16 +167,19 @@ class SmoothAttemptModel:
     group_curves: NDArray[np.float64]
     federation_vocab: tuple[str, ...]
     calibration: tuple[float, float] = (0.0, 1.0)
+    knots: tuple[float, ...] = ()
 
     def __post_init__(self) -> None:
         if LOAD_FEATURES.intersection(self.state_booster.feature_name()):
             raise ValueError("The smooth model's state booster cannot depend on the candidate load")
         if (
-            self.group_curves.shape != (NUM_GROUPS, 2)
+            self.group_curves.shape != (NUM_GROUPS, len(self.knots) + 2)
             or not np.isfinite(self.group_curves).all()
-            or (self.group_curves[:, 1] <= 0).any()
+            or (self.group_curves[:, 1:] <= 0).any()
             or not np.isfinite(self.calibration).all()
             or self.calibration[1] <= 0
+            or not np.isfinite(self.knots).all()
+            or any(a >= b for a, b in zip(self.knots[:-1], self.knots[1:], strict=True))
         ):
             raise ValueError("Smooth response parameters must be finite with positive slopes")
 
@@ -138,8 +191,10 @@ class SmoothAttemptModel:
             raw_score=True,
             num_threads=PARAMETERS["num_threads"],
         )
-        intercept, slope = self.group_curves[_group_indices(frame)].T
-        return state + intercept - slope * features["load_z"].to_numpy()
+        return state + _curve_logit(
+            _load_basis(features["load_z"].to_numpy(), self.knots),
+            self.group_curves[_group_indices(frame)],
+        )
 
     def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
         return expit(self.predict_logit(frame))
@@ -149,7 +204,7 @@ class SmoothAttemptModel:
         return expit(intercept + slope * self.predict_logit(frame))
 
     def to_dict(self) -> dict:
-        return {
+        saved = {
             "format_version": MODEL_FORMAT_VERSION,
             "model_type": "smooth_logistic_load_response",
             "state_booster": self.state_booster.model_to_string(),
@@ -157,6 +212,9 @@ class SmoothAttemptModel:
             "calibration": list(self.calibration),
             "federation_vocab": list(self.federation_vocab),
         }
+        if self.knots:
+            saved["knots"] = list(self.knots)
+        return saved
 
     @classmethod
     def from_dict(cls, saved: dict) -> SmoothAttemptModel:
@@ -172,6 +230,7 @@ class SmoothAttemptModel:
             np.asarray(saved["group_curves"], dtype=np.float64),
             tuple(saved["federation_vocab"]),
             tuple(saved["calibration"]),
+            tuple(saved.get("knots", ())),
         )
 
 
@@ -188,6 +247,7 @@ def fit_smooth_attempt_model(
     state_features: Sequence[str],
     federation_vocab: tuple[str, ...],
     boosting_rounds: int = STATE_TREES,
+    knots: tuple[float, ...] = (),
 ) -> SmoothAttemptModel:
     """Fit group curves, learn state corrections, and refit curves given those corrections."""
     import lightgbm as lgb
@@ -196,15 +256,14 @@ def fit_smooth_attempt_model(
         raise ValueError("Smooth training requires both outcomes and load-independent state inputs")
     features = attempt_features(train, [*state_features, "load_z"], federation_vocab)
     made = train["made"].to_numpy()
-    x = -features["load_z"].to_numpy()
+    x = _load_basis(features["load_z"].to_numpy(), knots)
     groups = _group_indices(train)
-    initial = _fit_group_curves(x, made, groups, np.zeros_like(x))
-    intercept, slope = initial[groups].T
+    initial = _fit_group_curves(x, made, groups, np.zeros_like(made, dtype=np.float64))
     matrix = features.select(state_features).to_numpy()
     dataset = lgb.Dataset(
         matrix,
         label=made,
-        init_score=intercept + slope * x,
+        init_score=_curve_logit(x, initial[groups]),
         feature_name=list(state_features),
         categorical_feature=[name for name in CATEGORICAL_FEATURES if name in state_features],
     )
@@ -223,7 +282,7 @@ def fit_smooth_attempt_model(
     )
     state_offsets = booster.predict(matrix, raw_score=True, num_threads=PARAMETERS["num_threads"])
     curves = _fit_group_curves(x, made, groups, state_offsets)
-    model = SmoothAttemptModel(booster, curves, federation_vocab)
+    model = SmoothAttemptModel(booster, curves, federation_vocab, knots=knots)
     return replace(
         model,
         calibration=fit_smooth_calibration(

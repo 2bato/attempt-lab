@@ -44,15 +44,17 @@ def _attach_past_counts(
 
 
 def historical_attempt_residuals(
-    observed: pl.LazyFrame, *, training_end: date = DIFFICULTY_TRAIN_END
+    observed: pl.LazyFrame,
+    *,
+    training_end: date = DIFFICULTY_TRAIN_END,
+    include_meet_entry_id: bool = False,
 ) -> pl.LazyFrame:
     """Score eligible observations against strictly earlier population outcomes."""
     previous_best = pl.col("last_best_kg")
+    keys = ["meet_entry_id", *LIFTER_LIFT] if include_meet_entry_id else LIFTER_LIFT
     rows = (
         observed.filter(previous_best.is_finite(), previous_best > 0)
-        .select(
-            *LIFTER_LIFT, "Date", "attempt_num", "made", "prev_made", "weight_kg", "last_best_kg"
-        )
+        .select(*keys, "Date", "attempt_num", "made", "prev_made", "weight_kg", "last_best_kg")
         .with_columns(
             (pl.col("weight_kg") / previous_best)
             .cut(LOAD_RATIO_BREAKS)
@@ -73,7 +75,7 @@ def historical_attempt_residuals(
         pl.col("_attempts_load").fill_null(0) + DIFFICULTY_PSEUDO_ATTEMPTS
     )
     return rows.select(
-        *LIFTER_LIFT, "Date", "attempt_num", "made", expected.alias("expected_make")
+        *keys, "Date", "attempt_num", "made", expected.alias("expected_make")
     ).filter(pl.col("expected_make").is_not_null())
 
 
