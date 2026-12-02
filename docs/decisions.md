@@ -135,3 +135,30 @@ and keeps the existing population estimate available when age is missing or spar
 supported. Compare the means on the same validation lifts with the same interval widths.
 Report age-specific error and coverage before changing how the model handles uncertainty
 or returning lifters. [Lab Log 03](log/03-longitudinal-strength-priors.md#age-and-the-cold-start-prior)
+
+## ADR-011 Label Ages Estimated From Later Meets
+
+**Status** — Available in the meet Parquet for historical analysis.
+
+When a lifter's earlier meet lacks age, find their next meet date with a consistent
+reported age. Project the range of possible birthdays back to the earlier date and
+store the midpoint of the possible ages. Record the source date beside the estimate.
+Leave conflicting ages and estimates with implausible birthday ranges unknown.
+
+Use `retrospective_age_at_meet` for historical rows and `age_at_meet` for prediction.
+The later report was unavailable on the earlier meet date. The backfill recovered
+9,617 rows in this snapshot. [Lab Log 03](log/03-longitudinal-strength-priors.md#estimating-earlier-ages-from-later-meets)
+
+## ADR-012 Test Age and Time Away for Returning Lifters
+
+**Status** — Evaluated as a candidate for Stage 2.
+
+Smooth changes in competition best by recorded age within sex and lift. Fit the change
+on pairs with similar weigh-ins to reduce overlap with the existing weight adjustment.
+Anchor the adjustment at zero gap and use the weigh-in-adjusted prior when age is missing,
+there is insufficient training support, or the gap exceeds the fitted range.
+
+Select by returning-lifter MAE in 2024 while scoring both candidates on later meets.
+The age adjustment reduced held-out error for younger lifters and increased it for
+returns after a year in aggregate. Keep both candidates for the attempt-model backtest.
+[Lab Log 03](log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters)

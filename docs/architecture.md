@@ -12,6 +12,7 @@ Given a lifter's historical competition record and live attempt outcomes, choose
    - Filtering: Excludes no-shows (`NS`), doping disqualifications (`DD`), and historical meets without attempt detail. Includes guests (`G`) and retains `DQ` entries with attempts. [ADR-009](decisions.md#adr-009-include-guests-in-performance-data)
    - Deduplication: Multi-division entries (e.g. Junior + Open at the same meet) are collapsed to one physical performance per `(Name, Date, MeetName, Federation, Equipment, Event)`.
    - Age for modeling comes from the consistent numeric age across the retained entries for that performance. Missing or conflicting ages remain unknown. [ADR-010](decisions.md#adr-010-use-reported-age-for-cold-start-strength)
+   - The meet table also provides retrospective age estimates and their source dates for historical analysis. Forecasts use the observed age field. [ADR-011](decisions.md#adr-011-label-ages-estimated-from-later-meets)
    - Outputs:
      - `data/processed/meets.parquet`: One row per physical meet entry, enriched with strictly causal longitudinal fields (`prior_meet_count`, `days_since_prev_meet`).
      - `data/processed/attempts.parquet`: Long-format table of 9 attempt slots `(lift, attempt_num)` per `meet_entry_id`, with signed-attempt parsing, legal jump calculations, and anomaly flags.
@@ -33,6 +34,7 @@ Estimates pre-meet strength $(\mu_{\ell}, \sigma_{\ell})$ for each lift using st
 - **Implemented baseline.** Predict the best successful load in the next meet. Compare the same estimate with fixed and gap-dependent uncertainty. Use the prior population for a lift with no earlier make. [Lab Log 03](log/03-longitudinal-strength-priors.md)
 - **Weigh-in variant.** Compare the current weigh-in with the one paired to the previous best and use a fitted per-lift adjustment to the estimate. Use the baseline estimate when either weight is unknown or the change is outside the fitted range. [ADR-008](decisions.md#adr-008-use-weigh-in-changes-as-optional-strength-context)
 - **Cold-start age variant.** For a lift with no prior best, smooth earlier first bests by reported age within sex and lift. Use the population estimate for missing or sparsely supported ages. [ADR-010](decisions.md#adr-010-use-reported-age-for-cold-start-strength)
+- **Returning-age variant.** Learn changes in best by age and time away from earlier stable weigh-ins. This adds a multiplier to the existing estimate. Held-out gains concentrate in younger lifters. [ADR-012](decisions.md#adr-012-test-age-and-time-away-for-returning-lifters)
 - **Planned model.** Improve the estimate using pre-meet context and earlier trajectories. Model what makes and misses reveal about latent capacity. Evaluate probabilistic predictions with NLL, CRPS, and empirical coverage.
 
 ### Stage 2: Calibrated, Strictly Monotonic Attempt-Make Model

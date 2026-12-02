@@ -175,11 +175,56 @@ That selected the age variant before scoring 2025–2026.
 
 The largest gain came from lifters aged 50 and older. With the original widths, their
 intervals covered 86.6% of results at a nominal 80%. Combining the selected cold-start and
-weigh-in models lowered test MAE across all observed bests from 14.85 to 14.36 kg. The next
-experiment will test age and time away for returning lifters.
+weigh-in models lowered test MAE across all observed bests from 14.85 to 14.36 kg.
 
-Run `make etl` and `make strength` for protocol v4. The meet Parquet includes `age_at_meet`
-and has SHA-256 `486239c6dce83467ef27d6498a3297a007462d078baec713a3e8915b110af372`.
+Protocol v4 added `age_at_meet` to the meet Parquet, which for this run had
+SHA-256 `486239c6dce83467ef27d6498a3297a007462d078baec713a3e8915b110af372`.
 The prior table includes `cold_start_age_mean_kg`. The report records the validation
 choice, held-out age breakdown, and results for the combined model. A repeat produced
 byte-identical report and prior files.
+
+## Estimating earlier ages from later meets
+
+Of 83,892 meets without an observed numeric age, **9,617** gained a retrospective estimate.
+For each, we used the same lifter's next date with a consistent reported age. The
+calculation projects possible birthdays back to the missing date, accounting for the
+two possible ages represented by a half-year value. Where a missing age can be estimated,
+`retrospective_age_at_meet` holds the estimate and `retrospective_age_source_date` identifies
+its source. For observed ages, the retrospective field copies `age_at_meet` and the source
+date is empty. [ADR-011](../decisions.md#adr-011-label-ages-estimated-from-later-meets)
+
+The prediction experiments read `age_at_meet`. On a later-data rebuild, the attempt
+Parquet and the earlier prior predictions matched the previous outputs.
+
+## Age and time away for returning lifters
+
+Fit the log change in best against `log(1 + gap_years)` with the same five-year Gaussian
+age weighting as the cold-start model. Use prior matches with weigh-ins within 2.5%, so
+the estimated change reflects age and time away among lifters who weighed in similarly.
+Apply the resulting multiplier to the selected weigh-in prior. The fit uses at least
+30 total weight in training samples and a ridge penalty of 5 to stabilize sparse age
+ranges. It covers gaps of 1 through 1,825 days. Use the weigh-in prior for missing age,
+insufficient support, and gaps outside that range. Interval widths come from the same
+gap-aware standard deviation in both comparisons. [ADR-012](../decisions.md#adr-012-test-age-and-time-away-for-returning-lifters)
+
+In 2024, returning-lifter MAE fell from 9.69 to 9.41 kg across 201,261 observed bests.
+That selected the age adjustment before scoring the later meets.
+
+| 2025–2026 returning cohort | Scored bests | Weigh-in prior MAE (kg) | With age and gap MAE (kg) |
+| --- | ---: | ---: | ---: |
+| All returning lifters | 379,575 | 9.54 | 9.51 |
+| Within 365 days | 306,696 | 8.54 | 8.43 |
+| After more than 365 days | 72,879 | 13.75 | 14.07 |
+| Under 19 | 49,671 | 11.45 | 10.37 |
+| 19 to under 24 | 102,409 | 9.94 | 9.74 |
+| 24 to under 40 | 139,308 | 9.10 | 9.50 |
+
+For under-19 lifters returning after more than a year, MAE fell from 22.73 to 20.69 kg.
+In the full returning test cohort, Gaussian NLL increased from 4.181 to 4.187. The small
+average MAE gain came with weaker overall distribution scores and larger errors for
+long layoffs. Carry both priors into Stage 2 to test the effect on make probabilities.
+
+Run `make etl` and `make strength` for protocol v5. The meet Parquet has SHA-256
+`07bc72ef6d113ac5ef20c91a2b34b780de3c411cf04437dd6874d6396bb77578`. The prior table
+adds `return_age_factor`. The report records the 2024 selection and test metrics by age
+and gap. A repeat produced byte-identical report and prior files.

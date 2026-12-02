@@ -77,7 +77,8 @@ LightGBM baseline. The modeling extra is installed by `make baseline`.
   - [x] Backtest the effect of weigh-in changes ([Lab Log 03 follow-up](docs/log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes))
   - [x] Test separate adjustments for lighter and heavier weigh-ins ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction))
   - [x] Test recorded age for lifters with no prior competition best ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-the-cold-start-prior))
-  - [ ] Test whether age and time away improve estimates for returning lifters
+  - [x] Test age and time away for returning lifters ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters))
+  - [x] Estimate missing ages for historical analysis ([ADR-011](docs/decisions.md#adr-011-label-ages-estimated-from-later-meets))
   - [ ] Fit and calibrate monotonic attempt-make models
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
