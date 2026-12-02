@@ -1,0 +1,67 @@
+# Attempt Lab
+
+Calibrated powerlifting attempt selection, longitudinal strength priors, and meet-day game theory built on the OpenPowerlifting dataset.
+
+Designed both as an open-source research codebase and a documented lab log for an interactive case study on [andrew.fan](https://andrew.fan/powerlifting).
+
+## Architecture
+
+```
+OpenPowerlifting Bulk ZIP (~3.5M+ rows)
+        │
+        ▼
+[Offline ETL: Polars + DuckDB → Parquet]
+  • Dedupe multi-division entries per meet
+  • Retain bomb-outs (DQ); exclude NS / G / DD
+  • Strict temporal splits (≤2023 train / 2024 val / ≥2025 test)
+        │
+        ├──► Stage 1: Longitudinal Strength Prior ──► (μ_S, σ_S), (μ_B, σ_B), (μ_D, σ_D)
+        │
+        ├──► Stage 2: Calibrated Monotonic Attempt Model ──► P(make_k | load, prior, state)
+        │
+        └──► Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Podium Solver
+```
+
+## Repo Layout
+
+```
+attempt-lab/
+├── docs/
+│   ├── architecture.md          # Full 3-stage modeling & serving design
+│   ├── decisions.md             # Architecture & data decision log (ADRs)
+│   ├── figures/                 # Blog-ready audit & evaluation figures
+│   └── log/                     # Chronological lab-log entries
+├── src/attempt_lab/
+│   ├── config.py                # Paths, constants, temporal split boundaries
+│   ├── data/
+│   │   ├── download.py          # Idempotent OpenPowerlifting snapshot fetcher
+│   │   └── etl.py               # Polars ETL -> meets.parquet & attempts.parquet
+│   └── analysis/
+│       └── audit.py             # Empirical diagnostics, selection-bias audit & plots
+├── tests/
+│   └── test_etl_invariants.py   # Data invariants & unit tests
+├── Makefile
+└── pyproject.toml
+```
+
+## Quickstart
+
+```bash
+uv sync
+make all
+```
+
+Individual targets:
+
+- `make download` — fetch `openpowerlifting-latest.zip`, extract CSV, write `data/raw/manifest.json`
+- `make etl` — build `data/processed/meets.parquet`, `attempts.parquet`, and `etl_summary.json`
+- `make audit` — compute `data/processed/audit_metrics.json` and regenerate `docs/figures/*.png`
+- `make test` — run `pytest` invariants
+- `make lint` — run `ruff check`
+
+## Milestones
+
+- [x] **Milestone 1 — Data Pipeline & Diagnostics:** Reproducible Polars/DuckDB ETL, data-invariant test suite, and empirical selection-bias audit ([Lab Log 01](docs/log/01-openpowerlifting-data-audit.md))
+- [ ] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
+- [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
+- [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
