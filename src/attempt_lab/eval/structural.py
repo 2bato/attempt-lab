@@ -16,6 +16,7 @@ from attempt_lab.eval.attempt_backtest import (
     load_attempt_inputs,
     write_attempt_artifacts,
 )
+from attempt_lab.eval.attempt_history import attach_opener_evidence
 from attempt_lab.eval.attempts import eligible_attempts, evaluate_attempts
 from attempt_lab.models.monotonic import PROBABILITY_FLOOR, IsotonicCalibration
 from attempt_lab.models.structural import (
@@ -34,19 +35,6 @@ FIT_ROWS_PER_GROUP = 10_000
 FIT_SEED = 42
 INITIAL_PARAMETERS = (1.0, 1.0, 0.08)
 FIT_BOUNDS = [(0.65, 1.35), (0.05, 2.5), (0.005, 0.35)]
-
-
-def attach_opener_evidence(attempts: pl.LazyFrame) -> pl.LazyFrame:
-    """Expose the opener only at attempt three. The ETL already records the previous slot."""
-    openers = attempts.filter(
-        pl.col("attempt_num") == 1, pl.col("is_taken"), pl.col("made").is_in([0, 1])
-    ).select(
-        *ATTEMPT_KEYS,
-        (pl.col("attempt_num") + 2).alias("attempt_num"),
-        pl.col("weight_kg").alias("opener_weight_kg"),
-        pl.col("made").alias("opener_made"),
-    )
-    return attempts.join(openers, on=[*ATTEMPT_KEYS, "attempt_num"], how="left", validate="m:1")
 
 
 def _training_log_loss(coefficients: np.ndarray, states: np.ndarray, made: np.ndarray) -> float:

@@ -5,7 +5,7 @@ import polars as pl
 import pytest
 from scipy.special import ndtr
 
-from attempt_lab.eval.structural import attach_opener_evidence
+from attempt_lab.eval.attempt_history import attach_opener_evidence
 from attempt_lab.models.structural import (
     STATE_COLUMNS,
     CapacityParameters,
