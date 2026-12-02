@@ -319,3 +319,14 @@ improved 2025–2026 test log loss to `0.41758` (`0.79103` ROC AUC, `0` monotoni
 violations); retain `v2_s1_v2_fixed` (`2.12 MB`, `0.41797` test log loss, `0.163 pp`
 ECE) as the compact deployment option.
 [Lab Log 06](log/06-stage1-v2-heteroscedastic-priors.md)
+
+## ADR-023 Include Strength-Relative Earlier Attempts
+
+**Status** — Selected on 2024 raw log loss for the next attempt-model comparison.
+
+Add earlier weights relative to the prior mean and spread as fixed attempt state.
+Constrain the current jump in prior standard deviations to decrease make
+probability as load rises. The controlled refit improved pooled log loss and
+reduced small-jump overprediction on the same history-eligible cohort. The
+remaining small-jump calibration gap stays a target for model development.
+[Backtest and reproduction](log/06-stage1-v2-heteroscedastic-priors.md#earlier-attempts-relative-to-the-strength-prior)

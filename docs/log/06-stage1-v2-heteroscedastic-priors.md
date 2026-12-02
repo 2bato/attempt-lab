@@ -61,3 +61,52 @@ Run `make strength-v2`, `make strength-v2-figure`, and `make attempt-s1v2` after
 
 - Stage 1 v2 outputs: `strength_priors_v2.parquet` (`0960e8b5...`), `strength_v2_model.json`, `strength_v2_evaluation.json`.
 - Stage 2 integration outputs: `attempt_s1v2_models.json` (`efdce9ec...`), `attempt_s1v2_evaluation.json`.
+
+## Earlier attempts relative to the strength prior
+
+The tuned model overpredicted third deadlifts with a positive jump of at most 2.5%
+by 5.72 percentage points on test. The error depended on the second attempt result.
+It overpredicted by about 7.5 points after a make (12,464 attempts) and
+underpredicted by about 7.5 points after a miss (1,680 attempts). Separate
+isotonic maps for third deadlifts after a make and after a miss barely changed
+small-jump bias and slightly raised third-deadlift log loss in both chronological
+comparisons. For that diagnostic, compare against a single third-deadlift map
+using January–June 2024 fits on July–December 2024, then use all 2024 for the
+2025–2026 comparison.
+
+Give the booster the previous attempt and opener weights as ratios to the pre-meet
+strength mean and as deviations in prior standard deviations. Also express the
+candidate jump in prior standard deviations. The earlier-attempt features stay
+fixed as the candidate load changes. The standardized jump is recomputed for each
+weight and receives a decreasing constraint. Missing earlier weights produce
+missing inputs.
+
+Hold the Stage 1 v2 inputs, training rows, and tuned 988-tree configuration fixed.
+Fit pooled and per-slot maps on 2024 and compare the models on raw 2024 log loss.
+To check small jumps within 2024, fit a pooled map on January–June and score the
+July–December target subgroup. Stage 1's prior scale still uses the established
+2024 calibration. The 2025–2026 comparison reuses the existing model benchmark.
+
+| Metric | Tuned reference | Strength-relative attempts |
+| --- | ---: | ---: |
+| 2024 raw log loss | 0.41788 | 0.41731 |
+| 2025–2026 pooled log loss | 0.41758 | 0.41710 |
+| 2025–2026 pooled ROC AUC | 0.79103 | 0.79179 |
+| 2025–2026 third-deadlift log loss | 0.62054 | 0.62036 |
+| Late-2024 small-jump log loss, early-2024 pooled map | 0.68189 | 0.67833 |
+| Late-2024 small-jump overprediction (pp), early-2024 pooled map | 6.14 | 5.29 |
+| 2025–2026 small-jump overprediction (pp), pooled | 5.72 | 4.89 |
+| 2025–2026 small-jump overprediction (pp), per-slot | 4.90 | 4.01 |
+| 2025–2026 increasing standard-load steps | 0 | 0 |
+
+The new features won on raw 2024 log loss. Overall pooled log loss fell 0.11%
+on the same 1,139,679 test attempts. Small-jump overprediction fell in both
+windows and remains material. Within the test small-jump group, pooled bias
+after a make moved from +7.50 to +6.45 percentage points and bias after a
+miss moved from −7.49 to −6.68 points. The challenger passed all 171,256 test load
+comparisons with raw, pooled, and per-slot probabilities.
+
+Run `make attempt-effort` after `make attempt-s1v2`. It writes
+`attempt_effort_evaluation.json` and `attempt_effort_models.json` with both
+models, the source hashes, and the selection result.
+[ADR-023](../decisions.md#adr-023-include-strength-relative-earlier-attempts)
