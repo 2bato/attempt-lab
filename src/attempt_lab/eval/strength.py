@@ -1,4 +1,4 @@
-"""Backtest the fixed- and gap-dependent longitudinal strength priors."""
+"""Backtest longitudinal strength priors with gap and weigh-in context."""
 
 import argparse
 import hashlib
@@ -12,6 +12,7 @@ from scipy.special import ndtr, ndtri
 
 from attempt_lab.config import LIFTS, MEETS_PARQUET, PROCESSED_DIR, TRAIN_END_DATE
 from attempt_lab.models.strength import (
+    BODYWEIGHT_RATIO_RANGE,
     DAYS_PER_YEAR,
     INITIAL_MEAN_KG,
     INITIAL_SD_KG,
@@ -25,7 +26,12 @@ from attempt_lab.models.strength import (
 PRIOR_FILENAME = "strength_priors.parquet"
 REPORT_FILENAME = "strength_prior_evaluation.json"
 PROBABILITIES = (0.5, 0.8, 0.9)
-SD_COLUMNS = {"fixed": "fixed_sd_kg", "gap_aware": "gap_sd_kg"}
+BODYWEIGHT_CHANGE_THRESHOLD = 0.025
+MODEL_COLUMNS = {
+    "fixed": ("prior_mean_kg", "fixed_sd_kg"),
+    "gap_aware": ("prior_mean_kg", "gap_sd_kg"),
+    "bodyweight_aware": ("bodyweight_mean_kg", "gap_sd_kg"),
+}
 
 
 def score_normal(
@@ -54,10 +60,9 @@ def _score_cohort(priors: pl.DataFrame) -> dict:
     models = {}
     if observed.height:
         best = observed["best_kg"].to_numpy()
-        mean = observed["prior_mean_kg"].to_numpy()
         models = {
-            name: score_normal(best, mean, observed[column].to_numpy())
-            for name, column in SD_COLUMNS.items()
+            name: score_normal(best, observed[mean].to_numpy(), observed[sd].to_numpy())
+            for name, (mean, sd) in MODEL_COLUMNS.items()
         }
     return {
         "lift_rows": priors.height,
@@ -70,6 +75,10 @@ def _score_cohort(priors: pl.DataFrame) -> dict:
 
 def _score_split(priors: pl.DataFrame) -> dict:
     cold_start = pl.col("gap_days").is_null()
+    ratio = pl.col("bodyweight_ratio")
+    usable = ratio.is_between(*BODYWEIGHT_RATIO_RANGE)
+    lower = 1 - BODYWEIGHT_CHANGE_THRESHOLD
+    upper = 1 + BODYWEIGHT_CHANGE_THRESHOLD
     return {
         "overall": _score_cohort(priors),
         "by_lift": {lift: _score_cohort(priors.filter(pl.col("lift") == lift)) for lift in LIFTS},
@@ -77,6 +86,17 @@ def _score_split(priors: pl.DataFrame) -> dict:
             "no_prior_best": _score_cohort(priors.filter(cold_start)),
             "return_within_year": _score_cohort(priors.filter(pl.col("gap_days") <= 365)),
             "return_after_year": _score_cohort(priors.filter(pl.col("gap_days") > 365)),
+        },
+        "by_bodyweight_change": {
+            "lower": _score_cohort(priors.filter(usable & (ratio <= lower))),
+            "within_threshold": _score_cohort(
+                priors.filter(usable & ratio.is_between(lower, upper, closed="none"))
+            ),
+            "higher": _score_cohort(priors.filter(usable & (ratio >= upper))),
+            "outside_fit_range": _score_cohort(priors.filter(~usable)),
+            "missing_weigh_in_with_history": _score_cohort(
+                priors.filter(~cold_start & ratio.is_null())
+            ),
         },
     }
 
@@ -87,14 +107,22 @@ def run_backtest(meets_path: Path, output_dir: Path) -> dict:
         snapshot_hash = hashlib.file_digest(source, "sha256").hexdigest()
     outcomes = lift_outcomes(pl.scan_parquet(meets_path)).collect()
     priors = add_strength_priors(add_lift_history(outcomes))
+    held_out = priors.filter(pl.col("split").is_in(["val", "test"]))
     report = {
-        "protocol_version": 1,
+        "protocol_version": 2,
         "meets_parquet_sha256": snapshot_hash,
         "training_end": TRAIN_END_DATE,
         "min_fit_observations": MIN_OBSERVATIONS,
         "min_sd_kg": MIN_SD_KG,
         "days_per_year": DAYS_PER_YEAR,
         "initial_prior_kg": {"mean": INITIAL_MEAN_KG, "sd": INITIAL_SD_KG},
+        "bodyweight": {
+            "ratio_range": BODYWEIGHT_RATIO_RANGE,
+            "cohort_change_threshold": BODYWEIGHT_CHANGE_THRESHOLD,
+            "exponents": dict(
+                held_out.select("lift", "bodyweight_exponent").unique().sort("lift").iter_rows()
+            ),
+        },
         "splits": {
             split: _score_split(priors.filter(pl.col("split") == split))
             for split in ("val", "test")
@@ -102,7 +130,15 @@ def run_backtest(meets_path: Path, output_dir: Path) -> dict:
     }
     output_dir.mkdir(parents=True, exist_ok=True)
     priors.select(
-        "meet_entry_id", "lift", "last_best_date", "gap_days", "prior_mean_kg", *SD_COLUMNS.values()
+        "meet_entry_id",
+        "lift",
+        "last_best_date",
+        "gap_days",
+        "prior_mean_kg",
+        "fixed_sd_kg",
+        "gap_sd_kg",
+        "bodyweight_ratio",
+        "bodyweight_mean_kg",
     ).sort("meet_entry_id", "lift").write_parquet(output_dir / PRIOR_FILENAME, compression="zstd")
     (output_dir / REPORT_FILENAME).write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"

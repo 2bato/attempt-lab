@@ -57,11 +57,11 @@ def test_targets_keep_fractional_makes_and_distinguish_misses_from_missing() -> 
     ]
 
 
-def test_population_and_spread_use_strictly_earlier_training_dates(monkeypatch) -> None:
+def test_priors_fit_population_spread_and_bodyweight_on_earlier_training_dates(monkeypatch) -> None:
     monkeypatch.setattr(strength, "MIN_OBSERVATIONS", 2)
     history = pl.DataFrame(
         {
-            "meet_entry_id": list(range(8)),
+            "meet_entry_id": list(range(10)),
             "Date": [
                 date(2023, 1, 1),
                 date(2023, 1, 1),
@@ -71,17 +71,49 @@ def test_population_and_spread_use_strictly_earlier_training_dates(monkeypatch) 
                 date(2024, 1, 1),
                 date(2025, 1, 1),
                 date(2025, 1, 1),
+                date(2025, 1, 1),
+                date(2025, 1, 1),
             ],
-            "lift": ["squat"] * 8,
-            "Sex": ["F"] * 7 + ["Mx"],
-            "best_kg": [80.0, 100.0, 105.0, 135.0, 500.0, 100.0, 200.0, 90.0],
-            "last_best_kg": [None, None, 100.0, 105.0, 100.0, 100.0, None, None],
-            "gap_days": [None, None, 31, 150, 50, 400, None, None],
+            "lift": ["squat"] * 10,
+            "Sex": ["F"] * 7 + ["Mx"] + ["F"] * 2,
+            "best_kg": [80.0, 100.0, 105.0, 135.0, 500.0, 100.0, 200.0, 90.0, None, None],
+            "last_best_kg": [None, None, 100.0, 105.0, 100.0, 100.0, None, None, 100.0, 100.0],
+            "gap_days": [None, None, 31, 150, 50, 400, None, None, 100, 100],
+            # The two completed training pairs have lift ratios equal to bodyweight ratio squared.
+            "BodyweightKg": [
+                80.0,
+                90.0,
+                80 * 1.05**0.5,
+                80 * (135 / 105) ** 0.5,
+                90.0,
+                110.0,
+                100.0,
+                85.0,
+                None,
+                130.0,
+            ],
+            "last_best_bodyweight_kg": [
+                None,
+                None,
+                80.0,
+                80.0,
+                100.0,
+                100.0,
+                None,
+                None,
+                100.0,
+                100.0,
+            ],
         }
     )
     priors = add_strength_priors(history).sort("meet_entry_id")
-    assert priors["prior_mean_kg"].to_list() == [100, 100, 100, 105, 100, 100, 90, 90]
+    assert priors["prior_mean_kg"].to_list() == [100, 100, 100, 105, 100, 100, 90, 90, 100, 100]
     assert priors["fixed_sd_kg"][4] == pytest.approx((462.5) ** 0.5)
     assert priors["fixed_sd_kg"][4] == priors["fixed_sd_kg"][5]
     assert priors["gap_sd_kg"][4] < priors["gap_sd_kg"][5]
-    assert priors["fixed_sd_kg"][6:].to_list() == [10.0, 10.0]
+    assert priors["fixed_sd_kg"][6:8].to_list() == [10.0, 10.0]
+    assert priors["bodyweight_exponent"][0:4].is_null().all()
+    assert priors["bodyweight_exponent"][4:].to_list() == pytest.approx([2.0] * 6)
+    assert priors["bodyweight_mean_kg"].to_list() == pytest.approx(
+        [100, 100, 100, 105, 81, 121, 90, 90, 100, 100]
+    )

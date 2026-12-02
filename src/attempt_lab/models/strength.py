@@ -11,6 +11,7 @@ LIFTER_LIFT = ["Name", "lift"]
 MIN_OBSERVATIONS = 30
 MIN_SD_KG = 2.5
 DAYS_PER_YEAR = 365.25
+BODYWEIGHT_RATIO_RANGE = (0.8, 1.25)
 # A broad starting distribution for the earliest dates with no usable population sample.
 INITIAL_MEAN_KG = 100.0
 INITIAL_SD_KG = 75.0
@@ -112,13 +113,47 @@ def _population_totals(suffix: str) -> list[pl.Expr]:
     ]
 
 
+def _bodyweight_totals() -> list[pl.Expr]:
+    ratio = pl.col("bodyweight_ratio")
+    lift_change = (pl.col("best_kg") / pl.col("last_best_kg")).log()
+    usable = ratio.is_between(*BODYWEIGHT_RATIO_RANGE) & lift_change.is_finite()
+    mass_change = ratio.filter(usable).log()
+    return [
+        mass_change.count().cast(pl.Int64).alias("_mass_count"),
+        mass_change.sum().alias("_mass_sum"),
+        (mass_change**2).sum().alias("_mass_sq_sum"),
+        lift_change.filter(usable).sum().alias("_lift_change_sum"),
+        (ratio.log() * lift_change).filter(usable).sum().alias("_mass_lift_change_sum"),
+    ]
+
+
+def _bodyweight_exponent() -> pl.Expr:
+    count = pl.col("_mass_count")
+    mean_mass = pl.col("_mass_sum") / count
+    mean_lift = pl.col("_lift_change_sum") / count
+    variance = pl.col("_mass_sq_sum") / count - mean_mass**2
+    covariance = pl.col("_mass_lift_change_sum") / count - mean_mass * mean_lift
+    return pl.when((count >= MIN_OBSERVATIONS) & (variance > 1e-12)).then(covariance / variance)
+
+
 def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
-    """Predict with a fixed spread and with a spread that grows with the reporting gap."""
+    """Estimate strength with fixed or gap-dependent spread and optional weigh-in context."""
     cutoff = date.fromisoformat(TRAIN_END_DATE) + timedelta(days=1)
+    weigh_in = pl.col("BodyweightKg")
+    previous_weigh_in = pl.col("last_best_bodyweight_kg")
+    weigh_in_ratio = weigh_in / previous_weigh_in
     rows = history.with_columns(
         pl.min_horizontal(pl.col("Date"), pl.lit(cutoff)).alias("_fit_before"),
         (pl.col("gap_days") / DAYS_PER_YEAR).alias("_gap_years"),
         ((pl.col("best_kg") - pl.col("last_best_kg")) ** 2).alias("_sq_error"),
+        pl.when(
+            (weigh_in > 0)
+            & (previous_weigh_in > 0)
+            & weigh_in_ratio.is_finite()
+            & (weigh_in_ratio > 0)
+        )
+        .then(weigh_in_ratio)
+        .alias("bodyweight_ratio"),
     ).sort("_fit_before")
     eligible_gaps = pl.col("_gap_years").filter(pl.col("_sq_error").is_not_null())
     pooled = _attach_training_totals(
@@ -131,6 +166,7 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
             eligible_gaps.sum().alias("_gap_sum"),
             (eligible_gaps**2).sum().alias("_gap_sq_sum"),
             (pl.col("_gap_years") * pl.col("_sq_error")).sum().alias("_gap_times_error_sum"),
+            *_bodyweight_totals(),
         ],
     )
     pooled = _attach_training_totals(pooled, ["lift", "Sex"], _population_totals("sex"))
@@ -152,7 +188,7 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
     initial_variance = (mse - growth * mean_gap).clip(lower_bound=MIN_SD_KG**2)
     warm = pl.col("last_best_kg").is_not_null()
     fit_available = warm & (count >= MIN_OBSERVATIONS)
-    return pooled.with_columns(
+    priors = pooled.with_columns(
         pl.coalesce(pl.col("last_best_kg"), population_mean).alias("prior_mean_kg"),
         pl.when(fit_available)
         .then(mse.clip(lower_bound=MIN_SD_KG**2))
@@ -164,4 +200,19 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
         .otherwise(population_variance)
         .sqrt()
         .alias("gap_sd_kg"),
-    ).select(*history.columns, "prior_mean_kg", "fixed_sd_kg", "gap_sd_kg")
+        _bodyweight_exponent().alias("bodyweight_exponent"),
+    )
+    ratio = pl.col("bodyweight_ratio")
+    mean = pl.col("prior_mean_kg")
+    adjusted = pl.when(ratio.is_between(*BODYWEIGHT_RATIO_RANGE)).then(
+        mean * ratio.pow(pl.col("bodyweight_exponent"))
+    )
+    return priors.select(
+        *history.columns,
+        "prior_mean_kg",
+        "fixed_sd_kg",
+        "gap_sd_kg",
+        "bodyweight_ratio",
+        "bodyweight_exponent",
+        pl.coalesce(adjusted, mean).alias("bodyweight_mean_kg"),
+    )
