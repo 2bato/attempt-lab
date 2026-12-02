@@ -10,6 +10,7 @@ from attempt_lab.eval.strength import (
     apply_bodyweight_policy,
     select_bodyweight_policy,
     select_cold_start_policy,
+    select_return_age_policy,
 )
 from attempt_lab.models import cold_start, return_age, strength
 from attempt_lab.models.cold_start import add_cold_start_age_prior
@@ -235,3 +236,11 @@ def test_return_age_uses_earlier_stable_weigh_ins_and_falls_back(monkeypatch) ->
     assert add_return_age_factors(priors)[RETURN_AGE_FACTOR].to_list() == pytest.approx(
         [1.0, 1.0, 1.0, 1.2, 0.9, 1.2, 1.0, 1.0, 1.0]
     )
+
+
+def test_return_age_policy_chooses_lower_validation_error() -> None:
+    models = {"weigh_in_and_age": {"mae_kg": 10.0}, "weigh_in": {"mae_kg": 10.0}}
+    scores = {"overall": {"models": models}}
+    assert select_return_age_policy(scores) == "weigh_in"
+    models["weigh_in_and_age"]["mae_kg"] = 9.9
+    assert select_return_age_policy(scores) == "weigh_in_and_age"
