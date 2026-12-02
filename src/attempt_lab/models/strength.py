@@ -113,26 +113,33 @@ def _population_totals(suffix: str) -> list[pl.Expr]:
     ]
 
 
-def _bodyweight_totals() -> list[pl.Expr]:
+def bodyweight_directions() -> dict[str, pl.Expr]:
+    """Identify recorded changes inside the fitted range."""
+    ratio = pl.col("bodyweight_ratio")
+    usable = ratio.is_between(*BODYWEIGHT_RATIO_RANGE)
+    return {"lighter": usable & (ratio < 1), "heavier": usable & (ratio > 1)}
+
+
+def _bodyweight_totals(suffix: str, cohort: pl.Expr) -> list[pl.Expr]:
     ratio = pl.col("bodyweight_ratio")
     lift_change = (pl.col("best_kg") / pl.col("last_best_kg")).log()
-    usable = ratio.is_between(*BODYWEIGHT_RATIO_RANGE) & lift_change.is_finite()
-    mass_change = ratio.filter(usable).log()
+    paired = cohort & lift_change.is_finite()
+    mass_change = ratio.filter(paired).log()
     return [
-        mass_change.count().cast(pl.Int64).alias("_mass_count"),
-        mass_change.sum().alias("_mass_sum"),
-        (mass_change**2).sum().alias("_mass_sq_sum"),
-        lift_change.filter(usable).sum().alias("_lift_change_sum"),
-        (ratio.log() * lift_change).filter(usable).sum().alias("_mass_lift_change_sum"),
+        mass_change.count().cast(pl.Int64).alias(f"_mass_count_{suffix}"),
+        mass_change.sum().alias(f"_mass_sum_{suffix}"),
+        (mass_change**2).sum().alias(f"_mass_sq_sum_{suffix}"),
+        lift_change.filter(paired).sum().alias(f"_lift_change_sum_{suffix}"),
+        (ratio.log() * lift_change).filter(paired).sum().alias(f"_mass_lift_change_sum_{suffix}"),
     ]
 
 
-def _bodyweight_exponent() -> pl.Expr:
-    count = pl.col("_mass_count")
-    mean_mass = pl.col("_mass_sum") / count
-    mean_lift = pl.col("_lift_change_sum") / count
-    variance = pl.col("_mass_sq_sum") / count - mean_mass**2
-    covariance = pl.col("_mass_lift_change_sum") / count - mean_mass * mean_lift
+def _bodyweight_exponent(suffix: str) -> pl.Expr:
+    count = pl.col(f"_mass_count_{suffix}")
+    mean_mass = pl.col(f"_mass_sum_{suffix}") / count
+    mean_lift = pl.col(f"_lift_change_sum_{suffix}") / count
+    variance = pl.col(f"_mass_sq_sum_{suffix}") / count - mean_mass**2
+    covariance = pl.col(f"_mass_lift_change_sum_{suffix}") / count - mean_mass * mean_lift
     return pl.when((count >= MIN_OBSERVATIONS) & (variance > 1e-12)).then(covariance / variance)
 
 
@@ -155,6 +162,9 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
         .then(weigh_in_ratio)
         .alias("bodyweight_ratio"),
     ).sort("_fit_before")
+    ratio = pl.col("bodyweight_ratio")
+    usable = ratio.is_between(*BODYWEIGHT_RATIO_RANGE)
+    directions = bodyweight_directions()
     eligible_gaps = pl.col("_gap_years").filter(pl.col("_sq_error").is_not_null())
     pooled = _attach_training_totals(
         rows,
@@ -166,7 +176,9 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
             eligible_gaps.sum().alias("_gap_sum"),
             (eligible_gaps**2).sum().alias("_gap_sq_sum"),
             (pl.col("_gap_years") * pl.col("_sq_error")).sum().alias("_gap_times_error_sum"),
-            *_bodyweight_totals(),
+            *_bodyweight_totals("shared", usable),
+            *_bodyweight_totals("lighter", directions["lighter"]),
+            *_bodyweight_totals("heavier", directions["heavier"]),
         ],
     )
     pooled = _attach_training_totals(pooled, ["lift", "Sex"], _population_totals("sex"))
@@ -200,12 +212,17 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
         .otherwise(population_variance)
         .sqrt()
         .alias("gap_sd_kg"),
-        _bodyweight_exponent().alias("bodyweight_exponent"),
+        _bodyweight_exponent("shared").alias("bodyweight_exponent"),
+        _bodyweight_exponent("lighter").alias("lighter_bodyweight_exponent"),
+        _bodyweight_exponent("heavier").alias("heavier_bodyweight_exponent"),
     )
-    ratio = pl.col("bodyweight_ratio")
     mean = pl.col("prior_mean_kg")
-    adjusted = pl.when(ratio.is_between(*BODYWEIGHT_RATIO_RANGE)).then(
-        mean * ratio.pow(pl.col("bodyweight_exponent"))
+    shared_exponent = pl.when(usable).then(pl.col("bodyweight_exponent"))
+    directional_exponent = (
+        pl.when(directions["lighter"])
+        .then(pl.col("lighter_bodyweight_exponent"))
+        .when(directions["heavier"])
+        .then(pl.col("heavier_bodyweight_exponent"))
     )
     return priors.select(
         *history.columns,
@@ -214,5 +231,8 @@ def add_strength_priors(history: pl.DataFrame) -> pl.DataFrame:
         "gap_sd_kg",
         "bodyweight_ratio",
         "bodyweight_exponent",
-        pl.coalesce(adjusted, mean).alias("bodyweight_mean_kg"),
+        "lighter_bodyweight_exponent",
+        "heavier_bodyweight_exponent",
+        (mean * ratio.pow(shared_exponent)).fill_null(mean).alias("bodyweight_mean_kg"),
+        (mean * ratio.pow(directional_exponent)).fill_null(mean).alias("directional_mean_kg"),
     )

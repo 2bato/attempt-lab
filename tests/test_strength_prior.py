@@ -117,3 +117,33 @@ def test_priors_fit_population_spread_and_bodyweight_on_earlier_training_dates(m
     assert priors["bodyweight_mean_kg"].to_list() == pytest.approx(
         [100, 100, 100, 105, 81, 121, 90, 90, 100, 100]
     )
+    # This fixture has no lighter training observations.
+    assert priors["directional_mean_kg"][4:].to_list() == pytest.approx(
+        [100, 121, 90, 90, 100, 100]
+    )
+
+
+def test_directional_bodyweight_adjustments_use_separate_training_pairs(monkeypatch) -> None:
+    monkeypatch.setattr(strength, "MIN_OBSERVATIONS", 2)
+    ratios = [0.9, 0.95, 1.05, 1.1, 0.9, 1.1, 1.0, 1.3]
+    outcomes = [100 * ratio ** (0.5 if ratio < 1 else 2) for ratio in ratios[:4]]
+    history = pl.DataFrame(
+        {
+            "meet_entry_id": list(range(8)),
+            "Date": [date(2023, 6, 1)] * 4 + [date(2024, 2, 1)] * 2 + [date(2025, 2, 1)] * 2,
+            "lift": ["squat"] * 8,
+            "Sex": ["F"] * 8,
+            "best_kg": [*outcomes, 500.0, 10.0, None, None],
+            "last_best_kg": [100.0] * 8,
+            "gap_days": [100] * 8,
+            "BodyweightKg": [ratio * 100 for ratio in ratios],
+            "last_best_bodyweight_kg": [100.0] * 8,
+        }
+    )
+    priors = add_strength_priors(history).sort("meet_entry_id")
+    assert priors["directional_mean_kg"][:4].to_list() == [100.0] * 4
+    assert priors["lighter_bodyweight_exponent"][4:].to_list() == pytest.approx([0.5] * 4)
+    assert priors["heavier_bodyweight_exponent"][4:].to_list() == pytest.approx([2.0] * 4)
+    assert priors["directional_mean_kg"][4:].to_list() == pytest.approx(
+        [100 * 0.9**0.5, 121.0, 100.0, 100.0]
+    )
