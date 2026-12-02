@@ -271,3 +271,77 @@ Run `make attempt-longitudinal` to rebuild the priors and write
 under `data/processed/`. The report records the input and model hashes, eligibility
 counts by split, model settings, and calibrated scores by lift, slot, and history size.
 A second run reproduced both artifacts byte-for-byte.
+
+## Auditing load response at fixed attempt states
+
+Separate calibration at recorded weights from sensitivity to changing the weight
+within an attempt state. Score the history-eligible attempts in each lift and slot by
+jump percentage and by load divided by the strength prior. Report the signed gap
+between mean prediction and make rate. The 2024 scores describe the calibration
+period and the 2025–2026 scores measure the later period.
+
+Third-deadlift jumps above 10% were the clearest high-jump discrepancy. The full-history
+model overpredicted success by 8.46 percentage points across 1,933 such attempts in
+2024 and by 8.03 points across 4,358 in 2025–2026. It also overpredicted on increases
+up to 2.5% by 5.78 points in 2025–2026, and underpredicted on 2.5–5% increases by
+0.49 points. These comparisons measure different lifters' chosen attempts. The effect
+of an extra 5 kg at a fixed state remains a model assumption.
+
+Use the same standard-load grid for the calibrated LightGBM and structural models.
+Compare a third curve that starts at the LightGBM probability for a fixed anchor
+and applies the change in structural raw log odds from the anchor to each candidate.
+Anchor openers at 90% of the strength prior and later attempts at the previous load
+plus 2.5 kg after a make or at the previous load after a miss. These anchors are
+reference points for comparing curves.
+
+| 2025–2026 | LightGBM | Structural | Anchored structural |
+| --- | ---: | ---: | ---: |
+| Observed log loss | 0.42294 | 0.48702 | 0.42847 |
+| Mean probability drop over +5 kg, squat opener (pp) | 0.65 | 1.70 | 1.27 |
+| Mean probability drop over +5 kg, deadlift opener (pp) | 0.49 | 1.15 | 0.49 |
+| Mean probability drop over +5 kg, third deadlift (pp) | 2.74 | 1.96 | 2.76 |
+
+The structural curve dropped more on openers and less on third deadlifts. Openers
+have no earlier attempts in the same lift and still reflect preparation and
+self-selection.
+The anchored structural curve had higher observed log loss in both periods and
+underpredicted deadlift openers above 115% of the prior by 19.03 points on test.
+Keep LightGBM as the main probability model and use the anchored curve to test how
+recommendations respond to a different load response.
+
+Run `make load-response` with the longitudinal and structural bundles available.
+The report `load_response_evaluation.json` records both model hashes, bin counts,
+signed calibration gaps, and the distributions of predicted drops by lift and slot.
+A second run reproduced the report byte-for-byte.
+
+## Comparing LightGBM capacity
+
+Use the saved full-history model as the reference and fit two candidates with the
+same features, 2,336,616 training attempts, monotone constraints, learning rate,
+and pooled 2024 calibration. Compare fixed capacities of 150 and 300 trees and
+leaf caps of 31 and 63. Select by raw 2024 log loss before inspecting results at
+the 1,139,679 observed 2025–2026 loads.
+
+| Trees / leaf cap | 2024 raw log loss | Test log loss | Test AUC | Test third-deadlift log loss | Single model JSON (MB) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 150 / 31 | 0.42424 | 0.42294 | 0.78393 | 0.62971 | 0.56 |
+| 300 / 31 | 0.42370 | 0.42233 | 0.78475 | 0.62869 | 1.10 |
+| 300 / 63 | 0.42346 | 0.42212 | 0.78503 | 0.62824 | 2.16 |
+
+The selected 300-tree, 63-leaf candidate reduced overall test log loss by 0.20%
+relative to the reference. The 31-leaf candidate gave about three quarters of the
+gain at about half the selected candidate's uncompressed size. Each model passed
+171,256 test standard-load comparisons before and after calibration.
+
+On the 4,358 test third deadlifts with jumps above 10%, the overprediction was
+8.03 percentage points at 150 trees, 8.10 points at 300 trees with a 31-leaf cap,
+and 8.02 points at 300 trees with a 63-leaf cap. Score the same subgroup with each
+saved model using the audit's history eligibility and observed jump definition.
+Across the same 15,202 fixed-state third-deadlift load pairs, the predicted mean
+drop over +5 kg increased from 2.74 to 3.01 to 3.18 percentage points.
+Use the larger model for the offline replay and retain the structural curve for
+sensitivity checks. [ADR-020](../decisions.md#adr-020-benchmark-the-planner-with-load-response-sensitivity)
+
+Run `make attempt-capacity` after `make attempt-longitudinal` to generate
+`attempt_capacity_models.json` and `attempt_capacity_evaluation.json`.
+A second run reproduced both artifacts byte-for-byte.

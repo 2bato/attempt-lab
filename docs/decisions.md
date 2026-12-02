@@ -263,3 +263,19 @@ The same-cohort comparison improved overall log loss on both chronological split
 and improved held-out ranking on all three third attempts. Use the full-history
 LightGBM as the candidate for the first planner replay.
 [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history)
+
+## ADR-020 Benchmark the Planner With Load-Response Sensitivity
+
+**Status** — Accepted for the offline planner replay.
+
+Use the full-history booster with 300 trees and a 63-leaf cap, selected on raw
+2024 log loss. The 31-leaf model at 300 trees is a candidate for compact export.
+Measure deployment size on the exported representation.
+
+Audit recommendations under both the LightGBM and anchored structural curves.
+Report differences in recommended load and predicted risk, especially for third
+deadlift jumps above 10%, where the LightGBM fits remained overconfident on
+historical attempts. Use recorded outcomes to check forecasts at the weights
+actually taken. Treat alternative outcomes as model estimates.
+[Load-response audit](log/04-calibrated-monotonic-attempt-model.md#auditing-load-response-at-fixed-attempt-states)
+· [Capacity comparison](log/04-calibrated-monotonic-attempt-model.md#comparing-lightgbm-capacity)

@@ -94,6 +94,7 @@ LightGBM targets. Each installs the modeling extra.
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [x] Check calibration separately by lift and attempt slot before the planner replay ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt))
   - [x] Establish the history-eligible model benchmark and compare latest-best with full-history features ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history))
+  - [x] Audit load-response sensitivity and compare larger constrained boosters ([ADR-020](docs/decisions.md#adr-020-benchmark-the-planner-with-load-response-sensitivity))
   - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
