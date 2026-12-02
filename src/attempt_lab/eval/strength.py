@@ -12,6 +12,12 @@ from numpy.typing import NDArray
 from scipy.special import ndtr, ndtri
 
 from attempt_lab.config import LIFTS, MEETS_PARQUET, PROCESSED_DIR, TRAIN_END_DATE
+from attempt_lab.models.cold_start import (
+    AGE_BANDWIDTH_YEARS,
+    AGE_MEAN_COLUMN,
+    MIN_WEIGHTED_AGE_SUPPORT,
+    add_cold_start_age_prior,
+)
 from attempt_lab.models.strength import (
     BODYWEIGHT_RATIO_RANGE,
     DAYS_PER_YEAR,
@@ -34,6 +40,7 @@ MODEL_COLUMNS = {
     "gap_aware": ("prior_mean_kg", "gap_sd_kg"),
     "bodyweight_aware": ("bodyweight_mean_kg", "gap_sd_kg"),
     "directional_bodyweight": ("directional_mean_kg", "gap_sd_kg"),
+    "cold_start_age": (AGE_MEAN_COLUMN, "gap_sd_kg"),
 }
 POLICY_CANDIDATES = ("gap_aware", "bodyweight_aware", "directional_bodyweight")
 
@@ -77,6 +84,23 @@ def _score_cohort(priors: pl.DataFrame, model_columns: dict[str, tuple[str, str]
     }
 
 
+def _score_cold_start_ages(cold_priors: pl.DataFrame) -> dict:
+    age = pl.col("age_at_meet")
+    cohorts = {
+        "under_19": age < 19,
+        "19_to_under_24": age.is_between(19, 24, closed="left"),
+        "24_to_under_40": age.is_between(24, 40, closed="left"),
+        "40_to_under_50": age.is_between(40, 50, closed="left"),
+        "50_and_up": age >= 50,
+        "missing": age.is_null(),
+    }
+    models = {name: MODEL_COLUMNS[name] for name in ("gap_aware", "cold_start_age")}
+    return {
+        name: _score_cohort(cold_priors.filter(condition), models)
+        for name, condition in cohorts.items()
+    }
+
+
 def _score_split(priors: pl.DataFrame, model_columns: dict[str, tuple[str, str]]) -> dict:
     score = partial(_score_cohort, model_columns=model_columns)
     cold_start = pl.col("gap_days").is_null()
@@ -93,6 +117,7 @@ def _score_split(priors: pl.DataFrame, model_columns: dict[str, tuple[str, str]]
             "return_within_year": score(priors.filter(pl.col("gap_days") <= 365)),
             "return_after_year": score(priors.filter(long_gap)),
         },
+        "cold_start_by_age": _score_cold_start_ages(priors.filter(cold_start)),
         "by_bodyweight_change": {
             "lower": score(priors.filter(usable & (ratio <= lower))),
             "within_threshold": score(
@@ -136,19 +161,40 @@ def apply_bodyweight_policy(priors: pl.DataFrame, policy: dict[str, str]) -> pl.
     return priors.with_columns(mean.alias("selected_mean_kg"))
 
 
+def select_cold_start_policy(validation_scores: dict) -> str:
+    """Compare cold-start means on the same validation cohort, including missing ages."""
+    models = validation_scores["by_history"]["no_prior_best"]["models"]
+    return min(
+        models.keys() & {"gap_aware", "cold_start_age"},
+        key=lambda name: (models[name]["mae_kg"], name != "gap_aware"),
+        default="gap_aware",
+    )
+
+
 def run_backtest(meets_path: Path, output_dir: Path) -> dict:
     """Write joinable priors and held-out metrics on the canonical meet snapshot."""
     with meets_path.open("rb") as source:
         snapshot_hash = hashlib.file_digest(source, "sha256").hexdigest()
     outcomes = lift_outcomes(pl.scan_parquet(meets_path)).collect()
-    priors = add_strength_priors(add_lift_history(outcomes))
+    priors = add_cold_start_age_prior(add_strength_priors(add_lift_history(outcomes)))
     validation = priors.filter(pl.col("split") == "val")
     validation_scores = _score_split(validation, MODEL_COLUMNS)
     policy = select_bodyweight_policy(validation_scores)
+    cold_start_model = select_cold_start_policy(validation_scores)
     test = priors.filter(pl.col("split") == "test")
+    selected = apply_bodyweight_policy(test, policy).with_columns(
+        pl.when(pl.col("gap_days").is_null())
+        .then(pl.col(MODEL_COLUMNS[cold_start_model][0]))
+        .otherwise(pl.col("selected_mean_kg"))
+        .alias("selected_with_age_mean_kg")
+    )
     test_scores = _score_split(
-        apply_bodyweight_policy(test, policy),
-        {**MODEL_COLUMNS, "validation_selected": ("selected_mean_kg", "gap_sd_kg")},
+        selected,
+        {
+            **MODEL_COLUMNS,
+            "validation_selected": ("selected_mean_kg", "gap_sd_kg"),
+            "validation_selected_with_cold_start": ("selected_with_age_mean_kg", "gap_sd_kg"),
+        },
     )
     exponent_columns = [
         "bodyweight_exponent",
@@ -159,13 +205,18 @@ def run_backtest(meets_path: Path, output_dir: Path) -> dict:
         pl.concat([validation, test]).select("lift", *exponent_columns).unique().sort("lift")
     )
     report = {
-        "protocol_version": 3,
+        "protocol_version": 4,
         "meets_parquet_sha256": snapshot_hash,
         "training_end": TRAIN_END_DATE,
         "min_fit_observations": MIN_OBSERVATIONS,
         "min_sd_kg": MIN_SD_KG,
         "days_per_year": DAYS_PER_YEAR,
         "initial_prior_kg": {"mean": INITIAL_MEAN_KG, "sd": INITIAL_SD_KG},
+        "cold_start_age": {
+            "bandwidth_years": AGE_BANDWIDTH_YEARS,
+            "min_weighted_support": MIN_WEIGHTED_AGE_SUPPORT,
+            "selection": {"split": "val", "metric": "mae_kg", "model": cold_start_model},
+        },
         "bodyweight": {
             "ratio_range": BODYWEIGHT_RATIO_RANGE,
             "cohort_change_threshold": BODYWEIGHT_CHANGE_THRESHOLD,
@@ -192,6 +243,7 @@ def run_backtest(meets_path: Path, output_dir: Path) -> dict:
         "bodyweight_ratio",
         "bodyweight_mean_kg",
         "directional_mean_kg",
+        AGE_MEAN_COLUMN,
     ).sort("meet_entry_id", "lift").write_parquet(output_dir / PRIOR_FILENAME, compression="zstd")
     (output_dir / REPORT_FILENAME).write_text(
         json.dumps(report, indent=2, allow_nan=False) + "\n", encoding="utf-8"

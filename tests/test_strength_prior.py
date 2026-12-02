@@ -6,7 +6,11 @@ import polars as pl
 import pytest
 
 from attempt_lab.config import LIFT_COLUMN_PREFIX
-from attempt_lab.eval.strength import apply_bodyweight_policy, select_bodyweight_policy
+from attempt_lab.eval.strength import (
+    apply_bodyweight_policy,
+    select_bodyweight_policy,
+    select_cold_start_policy,
+)
 from attempt_lab.models import cold_start, strength
 from attempt_lab.models.cold_start import add_cold_start_age_prior
 from attempt_lab.models.strength import add_lift_history, add_strength_priors, lift_outcomes
@@ -201,3 +205,11 @@ def test_cold_start_age_prior_is_causal_and_falls_back_without_support(monkeypat
     assert estimates[2] == pytest.approx(100.166, abs=0.001)
     assert estimates[2:5] == pytest.approx([estimates[2]] * 3)
     assert estimates[5:] == [120.0, 150.0, 200.0]
+
+
+def test_cold_start_policy_prefers_age_only_when_validation_error_falls() -> None:
+    models = {"gap_aware": {"mae_kg": 10.0}, "cold_start_age": {"mae_kg": 10.0}}
+    validation = {"by_history": {"no_prior_best": {"models": models}}}
+    assert select_cold_start_policy(validation) == "gap_aware"
+    models["cold_start_age"]["mae_kg"] = 9.0
+    assert select_cold_start_policy(validation) == "cold_start_age"
