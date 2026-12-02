@@ -228,6 +228,24 @@ or training support is insufficient. [Lab Log 03](log/03-longitudinal-strength-p
 
 Hold the attempt-training recipe fixed and compare the refit on openers for lifters
 without a prior best. Raw 2024 log loss slightly favored the new prior. Calibrated
-test opener log loss rose slightly even as strength MAE fell. Compare both attempt
-models in future planner evaluation before treating the strength gain as a gain in
-opener probabilities. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#testing-bodyweight-aware-cold-start-openers)
+test opener log loss rose slightly even as strength MAE fell.
+[Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#testing-bodyweight-aware-cold-start-openers)
+· [ADR-018](#adr-018-require-prior-same-lift-history)
+
+## ADR-018 Require Prior Same-Lift History
+
+**Status** — Accepted for the first planner and its model benchmark.
+
+Require a recorded make in the same lift on a strictly earlier meet date. Eligibility
+is per lift. A lifter with an earlier squat make and no earlier deadlift make can
+receive a squat recommendation. A plan for a full total requires history in all
+three lifts.
+
+The age-and-bodyweight prior improved estimates of first competition bests. On held-out
+cold-start squat openers, its attempt model reached 0.505 AUC. An individual recommendation
+needs an individual strength reference. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#testing-bodyweight-aware-cold-start-openers)
+
+Use attempts with prior same-lift history for the new model baseline, pooled calibration,
+and planner replay. The calibration fit should reflect the lifters the planner serves.
+Retain the complete historical data and count the share of valid attempts excluded by
+the history requirement to report coverage.

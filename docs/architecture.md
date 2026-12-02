@@ -49,6 +49,10 @@ Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet st
 - **Meet-day context.** An expanded LightGBM variant uses earlier same-lift outcomes and completed squat and bench results as they become available. Its load constraints and evaluation follow the existing protocol. [ADR-015](decisions.md#adr-015-use-earlier-results-as-meet-day-context)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine
+- **Eligibility.** A lift requires a recorded make on a strictly earlier meet date.
+  Use this cohort for the model baseline, probability calibration, and planner replay.
+  Report how much of the observed cohort the history requirement covers.
+  [ADR-018](decisions.md#adr-018-require-prior-same-lift-history)
 - **Single-lifter DP.** Exact backward induction over the available loads at each of three attempts optimizes either of these objectives, with a solve-time target under 1 ms. The candidate set includes standard loads and any off-grid loads the lifter is eligible to take for a record. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
   - Expected total minus bomb-out penalty $\lambda \cdot \mathbb{1}[\text{Total} = 0]$ (sweeping $\lambda$ yields the risk-reward Pareto frontier).
   - Qualifying total probability $\mathbb{1}[\text{Total} \ge T_{\text{QT}}]$.

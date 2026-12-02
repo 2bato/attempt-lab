@@ -201,3 +201,32 @@ Run `make cold-bodyweight` after `make attempt-context`. It writes
 `cold_bodyweight_evaluation.json` to `data/processed/`. The report records source
 and artifact hashes, strength metrics, and opener results overall and by lift.
 A rerun reproduced all three artifacts byte-for-byte.
+
+## Restricting the comparison to lifts with recorded history
+
+The first planner requires a successful result in the same lift on an earlier meet
+date. Match that population when fitting the new baseline and calibration map.
+[ADR-018](../decisions.md#adr-018-require-prior-same-lift-history)
+
+Join the strength priors to the same attempt pipeline on meet entry and lift. Build the
+meet-day context before filtering rows, then use positive `gap_days` to identify lifts with
+an earlier make. This retains 1,139,679 of 1,660,377 valid observed test attempts (68.6%).
+
+Compare the saved completed-lifts booster with its original pooled map and with an
+isotonic map fit on that cohort. Also refit the booster on the 2,336,616 training attempts
+in the cohort, using the same features and tree settings. Fit the validation maps on
+January–June 2024 and score July–December. Refit the maps on all of 2024 to score the
+existing 2025–2026 test window. Score all three candidates on the same history-eligible
+rows in each window. The source model bundle is `attempt_context_models.json`, SHA-256
+`1acc5bac3334e51eaa29de85d99bf80cfac84a771f39ae2d17406a97462c4eef`.
+
+| Booster training | Pooled calibration fit | Late-2024 log loss | Test log loss | Test third-deadlift log loss |
+| --- | --- | ---: | ---: | ---: |
+| All attempts | All attempts | 0.42324 | 0.42596 | 0.63410 |
+| All attempts | Prior same-lift make | 0.42311 | 0.42595 | 0.63449 |
+| Prior same-lift make | Prior same-lift make | 0.42284 | 0.42568 | 0.63397 |
+
+The refit modestly improved overall log loss in both windows. Changing the calibration
+cohort alone had a small overall effect and increased third-deadlift log loss. A
+planner backtest needs the history-eligible baseline and calibration metrics by slot.
+These diagnostic scores cover observed weights on the existing data snapshot.
