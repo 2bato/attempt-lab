@@ -167,7 +167,12 @@ class MonotonicAttemptModel:
 
 
 def fit_attempt_model(
-    train: pl.DataFrame, validation: pl.DataFrame, *, context_features: tuple[str, ...] = ()
+    train: pl.DataFrame,
+    validation: pl.DataFrame,
+    *,
+    context_features: tuple[str, ...] = (),
+    boosting_rounds: int = BOOSTING_ROUNDS,
+    num_leaves: int = PARAMETERS["num_leaves"],
 ) -> MonotonicAttemptModel:
     """Fit the constrained booster on training attempts and calibrate on validation."""
     import lightgbm as lgb
@@ -178,14 +183,18 @@ def fit_attempt_model(
         name: 0 for name in context_features if name not in FEATURE_CONSTRAINTS
     }
     feature_names = list(constraints)
-    parameters = {**PARAMETERS, "monotone_constraints": list(constraints.values())}
+    parameters = {
+        **PARAMETERS,
+        "num_leaves": num_leaves,
+        "monotone_constraints": list(constraints.values()),
+    }
     dataset = lgb.Dataset(
         attempt_features(train, feature_names).to_numpy(),
         label=train["made"].to_numpy(),
         feature_name=feature_names,
         categorical_feature=["lift"],
     )
-    booster = lgb.train(parameters, dataset, num_boost_round=BOOSTING_ROUNDS)
+    booster = lgb.train(parameters, dataset, num_boost_round=boosting_rounds)
     validation_scores = booster.predict(
         attempt_features(validation, feature_names).to_numpy(),
         num_threads=PARAMETERS["num_threads"],

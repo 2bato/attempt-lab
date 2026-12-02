@@ -29,7 +29,11 @@ PRIOR_VARIANTS = ("without_return_age", "with_return_age")
 
 
 def fit_and_evaluate(
-    attempts: pl.LazyFrame, *, context_features: tuple[str, ...] = ()
+    attempts: pl.LazyFrame,
+    *,
+    context_features: tuple[str, ...] = (),
+    boosting_rounds: int = BOOSTING_ROUNDS,
+    num_leaves: int = PARAMETERS["num_leaves"],
 ) -> tuple[dict, dict]:
     eligible = eligible_attempts(attempts)
     columns = [
@@ -45,7 +49,13 @@ def fit_and_evaluate(
     ]
     train = eligible.filter(pl.col("split") == "train").select(columns).collect()
     val = eligible.filter(pl.col("split") == "val").select(columns).collect()
-    model = fit_attempt_model(train, val, context_features=context_features)
+    model = fit_attempt_model(
+        train,
+        val,
+        context_features=context_features,
+        boosting_rounds=boosting_rounds,
+        num_leaves=num_leaves,
+    )
     train_attempts = train.height
     del train
 

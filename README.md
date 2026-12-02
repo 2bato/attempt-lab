@@ -68,6 +68,8 @@ Individual targets:
 - `make attempt-calibration` — after `make attempt-context`, compare pooled and per-slot calibration with the saved booster
 - `make cold-bodyweight` — after `make attempt-context`, backtest bodyweight-aware cold-start strength and opener predictions
 - `make attempt-longitudinal` — compare the latest-best and full-history models on attempts with a prior same-lift make
+- `make load-response` — after `make attempt-longitudinal` and `make structural`, audit calibration by load and compare fixed-state curves
+- `make attempt-capacity` — after `make attempt-longitudinal`, compare larger constrained boosters on the same history-eligible cohort
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
