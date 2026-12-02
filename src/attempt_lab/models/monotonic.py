@@ -1,0 +1,142 @@
+"""Calibrated attempt predictions with a non-increasing load response."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+import numpy as np
+import polars as pl
+from numpy.typing import NDArray
+from scipy.optimize import isotonic_regression
+
+from attempt_lab.config import LIFTS
+
+if TYPE_CHECKING:
+    from lightgbm import Booster
+
+FEATURE_CONSTRAINTS = {
+    "weight_kg": -1,
+    "weight_over_prior": -1,
+    "load_z": -1,
+    "strength_mean_kg": 0,
+    "strength_sd_kg": 0,
+    "prev_weight_kg": 0,
+    "prev_made": 0,
+    "attempt_num": 0,
+    "lift": 0,
+}
+BOOSTING_ROUNDS = 150
+PROBABILITY_FLOOR = 1e-6
+MODEL_FORMAT_VERSION = 1
+PARAMETERS = {
+    "objective": "binary",
+    "learning_rate": 0.05,
+    "num_leaves": 31,
+    "min_data_in_leaf": 200,
+    "monotone_constraints": list(FEATURE_CONSTRAINTS.values()),
+    "monotone_constraints_method": "advanced",
+    "deterministic": True,
+    "force_col_wise": True,
+    "num_threads": 4,
+    "seed": 42,
+    "verbosity": -1,
+}
+
+
+def attempt_features(frame: pl.DataFrame) -> pl.DataFrame:
+    """Compute every load-dependent feature from the candidate load and fixed prior."""
+    weight = pl.col("weight_kg")
+    mean = pl.col("strength_mean_kg")
+    sd = pl.col("strength_sd_kg")
+    valid = ((mean > 0) & mean.is_finite() & (sd > 0) & sd.is_finite()).fill_null(False)
+    if not frame.select(valid.all()).item():
+        raise ValueError("Every attempt needs a finite, positive strength prior mean and spread")
+    return frame.with_columns(
+        (weight / mean).alias("weight_over_prior"),
+        ((weight - mean) / sd).alias("load_z"),
+        pl.col("lift").cast(pl.Enum(LIFTS)).to_physical(),
+    ).select(*FEATURE_CONSTRAINTS)
+
+
+@dataclass(frozen=True)
+class IsotonicCalibration:
+    scores: NDArray[np.float64]
+    probabilities: NDArray[np.float64]
+
+    @classmethod
+    def fit(cls, scores: NDArray[np.float64], made: NDArray) -> IsotonicCalibration:
+        """Pool tied scores before fitting a non-decreasing calibration curve."""
+        if scores.size == 0:
+            raise ValueError("Calibration requires at least one attempt")
+        knots, indices, counts = np.unique(scores, return_inverse=True, return_counts=True)
+        make_rate = np.bincount(indices, weights=made) / counts
+        fitted = np.clip(
+            isotonic_regression(make_rate, weights=counts).x,
+            PROBABILITY_FLOOR,
+            1 - PROBABILITY_FLOOR,
+        )
+        # Endpoints of a flat segment preserve interpolation without its interior knots.
+        changes = fitted[1:] != fitted[:-1]
+        keep = np.r_[True, changes] | np.r_[changes, True]
+        return cls(knots[keep], fitted[keep])
+
+    def predict(self, scores: NDArray[np.float64]) -> NDArray[np.float64]:
+        return np.interp(scores, self.scores, self.probabilities)
+
+
+@dataclass(frozen=True)
+class MonotonicAttemptModel:
+    booster: Booster
+    calibration: IsotonicCalibration
+
+    def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
+        return self.booster.predict(
+            attempt_features(frame).to_numpy(), num_threads=PARAMETERS["num_threads"]
+        )
+
+    def predict(self, frame: pl.DataFrame) -> NDArray[np.float64]:
+        return self.calibration.predict(self.predict_raw(frame))
+
+    def to_dict(self) -> dict:
+        return {
+            "format_version": MODEL_FORMAT_VERSION,
+            "booster": self.booster.model_to_string(),
+            "score_knots": self.calibration.scores.tolist(),
+            "calibrated_probabilities": self.calibration.probabilities.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, saved: dict) -> MonotonicAttemptModel:
+        import lightgbm as lgb
+
+        if saved["format_version"] != MODEL_FORMAT_VERSION:
+            raise ValueError(f"Unsupported attempt model version {saved['format_version']}")
+        return cls(
+            lgb.Booster(model_str=saved["booster"]),
+            IsotonicCalibration(
+                np.asarray(saved["score_knots"], dtype=np.float64),
+                np.asarray(saved["calibrated_probabilities"], dtype=np.float64),
+            ),
+        )
+
+
+def fit_attempt_model(train: pl.DataFrame, validation: pl.DataFrame) -> MonotonicAttemptModel:
+    """Fit the constrained booster on training attempts and calibrate on validation."""
+    import lightgbm as lgb
+
+    if train["made"].n_unique() != 2 or validation["made"].n_unique() != 2:
+        raise ValueError("Training and validation each require both made and missed attempts")
+    dataset = lgb.Dataset(
+        attempt_features(train).to_numpy(),
+        label=train["made"].to_numpy(),
+        feature_name=list(FEATURE_CONSTRAINTS),
+        categorical_feature=["lift"],
+    )
+    booster = lgb.train(PARAMETERS, dataset, num_boost_round=BOOSTING_ROUNDS)
+    validation_scores = booster.predict(
+        attempt_features(validation).to_numpy(), num_threads=PARAMETERS["num_threads"]
+    )
+    return MonotonicAttemptModel(
+        booster, IsotonicCalibration.fit(validation_scores, validation["made"].to_numpy())
+    )
