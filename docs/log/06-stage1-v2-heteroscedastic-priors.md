@@ -110,3 +110,52 @@ Run `make attempt-effort` after `make attempt-s1v2`. It writes
 `attempt_effort_evaluation.json` and `attempt_effort_models.json` with both
 models, the source hashes, and the selection result.
 [ADR-023](../decisions.md#adr-023-include-strength-relative-earlier-attempts)
+
+## Difficulty-adjusted attempt history
+
+Raw historical make rates combine execution with weight selection. Give each
+scorable past attempt an expected make rate based on its lift, attempt number,
+previous outcome, and load divided by the latest earlier meet best. Use load
+ratio cut points of 0.80, 0.90, 0.95, 1.00, 1.05, 1.10, and 1.20. Smooth each
+cell toward its lift, slot, and previous-outcome average using 40 pseudo-attempts.
+
+Fit the expected rates with results from strictly earlier dates, freezing the
+population tables after 2023. Attempts without an earlier same-lift best, or
+without earlier population evidence for the slot, supply no residual. Within
+each lifter and lift, summarize actual minus expected makes overall and separately
+by attempt number. Use a one-year half-life and shrink each estimate toward zero
+with ten effective neutral attempts at the prediction date. The state uses only
+earlier dates. Personal history can still update from earlier 2024–2026 meets.
+
+Keep the latest benchmark's feature set, 988-tree training settings, historical
+rows, and calibration procedure and add the four adjusted history features.
+Select by raw 2024 log loss. For small third-deadlift jumps, use a pooled map fit
+on January–June 2024 to score July–December, then use the same 2025–2026
+benchmark for both candidates. Audit small jumps after a make and after a miss
+separately.
+
+| Metric | Strength-relative reference | Difficulty-adjusted history |
+| --- | ---: | ---: |
+| 2024 raw log loss | 0.417307 | 0.417233 |
+| 2025–2026 raw log loss | 0.416987 | 0.416997 |
+| 2025–2026 pooled log loss | 0.417102 | 0.417007 |
+| 2025–2026 pooled third-deadlift log loss | 0.62036 | 0.61963 |
+| Late-2024 small-jump bias after a make (pp) | +6.43 | +6.27 |
+| Late-2024 small-jump bias after a miss (pp) | −5.01 | −5.24 |
+| 2025–2026 pooled small-jump bias after a make (pp) | +6.45 | +6.27 |
+| 2025–2026 pooled small-jump bias after a miss (pp) | −6.68 | −6.76 |
+| 2025–2026 pooled small-jump log loss | 0.67834 | 0.67857 |
+
+The adjusted features won the raw 2024 selection by 0.000074. On the same
+1,139,679 test attempts, their pooled log loss improved by 0.000095 and their raw
+log loss was nearly identical. Nonzero adjusted history features were available
+on 838,000 test attempts. After a make, small-jump overprediction fell slightly.
+After a miss, underprediction increased in both evaluation windows. Retain the
+strength-relative model as the working reference and keep the challenger for a fresh
+comparison. Both models passed all 171,256 test load comparisons in raw, pooled,
+and per-slot scoring.
+
+With later rows removed, the expected make rates reproduced exactly for all
+1,820,144 scored observations through 2022. Run `make attempt-reliability` after
+`make attempt-effort` to generate `attempt_reliability_models.json` and
+`attempt_reliability_evaluation.json`.
