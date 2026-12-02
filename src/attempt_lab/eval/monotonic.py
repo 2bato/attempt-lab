@@ -28,7 +28,9 @@ EVALUATION_FILENAME = "monotonic_attempt_evaluation.json"
 PRIOR_VARIANTS = ("without_return_age", "with_return_age")
 
 
-def _fit_and_evaluate(attempts: pl.LazyFrame) -> tuple[dict, dict]:
+def fit_and_evaluate(
+    attempts: pl.LazyFrame, *, context_features: tuple[str, ...] = ()
+) -> tuple[dict, dict]:
     eligible = eligible_attempts(attempts)
     columns = [
         "weight_kg",
@@ -38,11 +40,12 @@ def _fit_and_evaluate(attempts: pl.LazyFrame) -> tuple[dict, dict]:
         "prev_made",
         "attempt_num",
         "lift",
+        *context_features,
         "made",
     ]
     train = eligible.filter(pl.col("split") == "train").select(columns).collect()
     val = eligible.filter(pl.col("split") == "val").select(columns).collect()
-    model = fit_attempt_model(train, val)
+    model = fit_attempt_model(train, val, context_features=context_features)
     train_attempts = train.height
     del train
 
@@ -74,7 +77,7 @@ def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
     for variant in PRIOR_VARIANTS:
         print(f"Fitting and evaluating {variant} ...", flush=True)
         joined = attach_strength_prior(attempts, contexts, variant)
-        results[variant], models[variant] = _fit_and_evaluate(joined)
+        results[variant], models[variant] = fit_and_evaluate(joined)
 
     bundle = {"provenance": provenance, "prior_policy": prior_policy, "models": models}
     report = {

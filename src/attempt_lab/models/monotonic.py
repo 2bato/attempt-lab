@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -44,7 +45,9 @@ PARAMETERS = {
 }
 
 
-def attempt_features(frame: pl.DataFrame) -> pl.DataFrame:
+def attempt_features(
+    frame: pl.DataFrame, feature_names: Sequence[str] | None = None
+) -> pl.DataFrame:
     """Compute every load-dependent feature from the candidate load and fixed prior."""
     weight = pl.col("weight_kg")
     mean = pl.col("strength_mean_kg")
@@ -56,7 +59,7 @@ def attempt_features(frame: pl.DataFrame) -> pl.DataFrame:
         (weight / mean).alias("weight_over_prior"),
         ((weight - mean) / sd).alias("load_z"),
         pl.col("lift").cast(pl.Enum(LIFTS)).to_physical(),
-    ).select(*FEATURE_CONSTRAINTS)
+    ).select(*(FEATURE_CONSTRAINTS if feature_names is None else feature_names))
 
 
 @dataclass(frozen=True)
@@ -92,7 +95,8 @@ class MonotonicAttemptModel:
 
     def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
         return self.booster.predict(
-            attempt_features(frame).to_numpy(), num_threads=PARAMETERS["num_threads"]
+            attempt_features(frame, self.booster.feature_name()).to_numpy(),
+            num_threads=PARAMETERS["num_threads"],
         )
 
     def predict(self, frame: pl.DataFrame) -> NDArray[np.float64]:
@@ -121,21 +125,29 @@ class MonotonicAttemptModel:
         )
 
 
-def fit_attempt_model(train: pl.DataFrame, validation: pl.DataFrame) -> MonotonicAttemptModel:
+def fit_attempt_model(
+    train: pl.DataFrame, validation: pl.DataFrame, *, context_features: tuple[str, ...] = ()
+) -> MonotonicAttemptModel:
     """Fit the constrained booster on training attempts and calibrate on validation."""
     import lightgbm as lgb
 
     if train["made"].n_unique() != 2 or validation["made"].n_unique() != 2:
         raise ValueError("Training and validation each require both made and missed attempts")
+    constraints = FEATURE_CONSTRAINTS | {
+        name: 0 for name in context_features if name not in FEATURE_CONSTRAINTS
+    }
+    feature_names = list(constraints)
+    parameters = {**PARAMETERS, "monotone_constraints": list(constraints.values())}
     dataset = lgb.Dataset(
-        attempt_features(train).to_numpy(),
+        attempt_features(train, feature_names).to_numpy(),
         label=train["made"].to_numpy(),
-        feature_name=list(FEATURE_CONSTRAINTS),
+        feature_name=feature_names,
         categorical_feature=["lift"],
     )
-    booster = lgb.train(PARAMETERS, dataset, num_boost_round=BOOSTING_ROUNDS)
+    booster = lgb.train(parameters, dataset, num_boost_round=BOOSTING_ROUNDS)
     validation_scores = booster.predict(
-        attempt_features(validation).to_numpy(), num_threads=PARAMETERS["num_threads"]
+        attempt_features(validation, feature_names).to_numpy(),
+        num_threads=PARAMETERS["num_threads"],
     )
     return MonotonicAttemptModel(
         booster, IsotonicCalibration.fit(validation_scores, validation["made"].to_numpy())

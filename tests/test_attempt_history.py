@@ -3,6 +3,7 @@
 import polars as pl
 import pytest
 
+from attempt_lab.eval.attempt_context import select_context_model
 from attempt_lab.eval.attempt_history import (
     COMPLETED_LIFT_FEATURES,
     attach_completed_lifts,
@@ -42,3 +43,22 @@ def test_completed_lifts_exclude_the_current_and_later_lifts() -> None:
     deadlift = history.filter(pl.col("lift") == "deadlift")
     assert deadlift["bench_best_over_prior"].is_null().all()
     assert deadlift["bench_makes_count"].to_list() == [0] * 3
+
+
+def test_context_selection_uses_raw_validation_loss_and_prefers_the_simpler_model_on_ties() -> None:
+    results = {
+        name: {
+            "raw": {
+                "splits": {
+                    "val": {"observed": {"log_loss": val}},
+                    "test": {"observed": {"log_loss": test}},
+                }
+            }
+        }
+        for name, val, test in [
+            ("baseline", 0.44, 0.30),
+            ("same_lift", 0.43, 0.42),
+            ("completed_lifts", 0.43, 0.31),
+        ]
+    }
+    assert select_context_model(results) == "same_lift"
