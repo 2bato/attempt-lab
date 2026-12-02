@@ -11,7 +11,9 @@ from attempt_lab.models.monotonic import (
     FEATURE_CONSTRAINTS,
     PROBABILITY_FLOOR,
     IsotonicCalibration,
+    MonotonicAttemptModel,
     attempt_features,
+    fit_slot_calibrations,
 )
 
 
@@ -43,6 +45,24 @@ def test_isotonic_calibration_weights_ties_and_remains_monotone() -> None:
         [PROBABILITY_FLOOR, 2 / 3, 2 / 3, 1 - PROBABILITY_FLOOR]
     )
     assert np.all(np.diff(fitted.predict(np.linspace(0, 1, 1001))) >= 0)
+
+
+def test_slot_calibration_preserves_load_order_and_uses_pooled_fallback() -> None:
+    scored = pl.DataFrame(
+        {
+            "lift": ["bench"] * 4 + ["deadlift"] * 2,
+            "attempt_num": [3] * 4 + [1] * 2,
+            "raw_probability": [0.3, 0.3, 0.8, 0.8, 0.3, 0.8],
+            "made": [0, 1, 1, 1, 1, 1],
+        }
+    )
+    maps = fit_slot_calibrations(scored)
+    assert list(maps) == [("bench", 3)]
+    pooled = IsotonicCalibration(np.array([0.3, 0.8]), np.array([0.4, 0.85]))
+    model = MonotonicAttemptModel(None, pooled, maps)
+    state = pl.DataFrame({"lift": ["bench"] * 2 + ["deadlift"] * 2, "attempt_num": [3, 3, 1, 3]})
+    p = model.calibrate(state, np.array([0.8, 0.3, 0.8, 0.3]))
+    assert p == pytest.approx([1 - PROBABILITY_FLOOR, 0.5, 0.85, 0.4])
 
 
 def test_strength_contexts_change_only_the_returning_age_adjustment() -> None:

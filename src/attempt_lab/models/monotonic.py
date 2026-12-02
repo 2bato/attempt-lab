@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -87,11 +87,36 @@ class IsotonicCalibration:
     def predict(self, scores: NDArray[np.float64]) -> NDArray[np.float64]:
         return np.interp(scores, self.scores, self.probabilities)
 
+    def to_dict(self) -> dict:
+        return {
+            "score_knots": self.scores.tolist(),
+            "calibrated_probabilities": self.probabilities.tolist(),
+        }
+
+    @classmethod
+    def from_dict(cls, saved: dict) -> IsotonicCalibration:
+        return cls(
+            np.asarray(saved["score_knots"], dtype=np.float64),
+            np.asarray(saved["calibrated_probabilities"], dtype=np.float64),
+        )
+
+
+def fit_slot_calibrations(scored: pl.DataFrame) -> dict[tuple[str, int], IsotonicCalibration]:
+    """Fit maps for slots with both outcomes, leaving other slots to the pooled map."""
+    return {
+        (lift, attempt_num): IsotonicCalibration.fit(
+            group["raw_probability"].to_numpy(), group["made"].to_numpy()
+        )
+        for (lift, attempt_num), group in scored.group_by("lift", "attempt_num")
+        if group["made"].n_unique() == 2
+    }
+
 
 @dataclass(frozen=True)
 class MonotonicAttemptModel:
     booster: Booster
     calibration: IsotonicCalibration
+    slot_calibration: dict[tuple[str, int], IsotonicCalibration] = field(default_factory=dict)
 
     def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
         return self.booster.predict(
@@ -99,16 +124,31 @@ class MonotonicAttemptModel:
             num_threads=PARAMETERS["num_threads"],
         )
 
+    def calibrate(self, frame: pl.DataFrame, raw: NDArray[np.float64]) -> NDArray[np.float64]:
+        probabilities = self.calibration.predict(raw)
+        if self.slot_calibration:
+            lifts = frame["lift"].to_numpy()
+            slots = frame["attempt_num"].to_numpy()
+            for (lift, slot), calibration in self.slot_calibration.items():
+                rows = (lifts == lift) & (slots == slot)
+                probabilities[rows] = calibration.predict(raw[rows])
+        return probabilities
+
     def predict(self, frame: pl.DataFrame) -> NDArray[np.float64]:
-        return self.calibration.predict(self.predict_raw(frame))
+        return self.calibrate(frame, self.predict_raw(frame))
 
     def to_dict(self) -> dict:
-        return {
+        saved = {
             "format_version": MODEL_FORMAT_VERSION,
             "booster": self.booster.model_to_string(),
-            "score_knots": self.calibration.scores.tolist(),
-            "calibrated_probabilities": self.calibration.probabilities.tolist(),
+            **self.calibration.to_dict(),
         }
+        if self.slot_calibration:
+            saved["slot_calibration"] = [
+                {"lift": lift, "attempt_num": attempt_num, **calibration.to_dict()}
+                for (lift, attempt_num), calibration in sorted(self.slot_calibration.items())
+            ]
+        return saved
 
     @classmethod
     def from_dict(cls, saved: dict) -> MonotonicAttemptModel:
@@ -118,10 +158,11 @@ class MonotonicAttemptModel:
             raise ValueError(f"Unsupported attempt model version {saved['format_version']}")
         return cls(
             lgb.Booster(model_str=saved["booster"]),
-            IsotonicCalibration(
-                np.asarray(saved["score_knots"], dtype=np.float64),
-                np.asarray(saved["calibrated_probabilities"], dtype=np.float64),
-            ),
+            IsotonicCalibration.from_dict(saved),
+            {
+                (group["lift"], group["attempt_num"]): IsotonicCalibration.from_dict(group)
+                for group in saved.get("slot_calibration", [])
+            },
         )
 
 
