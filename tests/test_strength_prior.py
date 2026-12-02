@@ -6,6 +6,7 @@ import polars as pl
 import pytest
 
 from attempt_lab.config import LIFT_COLUMN_PREFIX
+from attempt_lab.eval.strength import apply_bodyweight_policy, select_bodyweight_policy
 from attempt_lab.models import strength
 from attempt_lab.models.strength import add_lift_history, add_strength_priors, lift_outcomes
 
@@ -147,3 +148,32 @@ def test_directional_bodyweight_adjustments_use_separate_training_pairs(monkeypa
     assert priors["directional_mean_kg"][4:].to_list() == pytest.approx(
         [100 * 0.9**0.5, 121.0, 100.0, 100.0]
     )
+
+
+def test_weigh_in_policy_uses_validation_winners_and_baseline_fallback() -> None:
+    validation = {
+        "by_weigh_in_direction": {
+            "lighter": {
+                "models": {"gap_aware": {"mae_kg": 2.0}, "directional_bodyweight": {"mae_kg": 2.0}}
+            },
+            "heavier": {
+                "models": {"gap_aware": {"mae_kg": 3.0}, "directional_bodyweight": {"mae_kg": 2.0}}
+            },
+        }
+    }
+    policy = select_bodyweight_policy(validation)
+    assert policy == {"lighter": "gap_aware", "heavier": "directional_bodyweight"}
+    priors = pl.DataFrame(
+        {
+            "bodyweight_ratio": [0.9, 1.1, 1.0, 1.3, None],
+            "prior_mean_kg": [100.0] * 5,
+            "directional_mean_kg": [85.0, 120.0, 90.0, 130.0, 150.0],
+        }
+    )
+    assert apply_bodyweight_policy(priors, policy)["selected_mean_kg"].to_list() == [
+        100.0,
+        120.0,
+        100.0,
+        100.0,
+        100.0,
+    ]
