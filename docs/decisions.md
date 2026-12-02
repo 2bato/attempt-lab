@@ -30,6 +30,11 @@ Deduplication chooses the physical performance from available attempts and total
 
 Age and division are absent from the current prediction features. OpenPowerlifting records age separately and describes `Division` as federation-specific text. Before adding age, reconcile age metadata independently of the row chosen for attempt results. In the guest-inclusive snapshot, 89 of 47,714 duplicate groups have conflicting non-null ages. Assess age-related prediction error without treating Open entry as evidence of elite Junior ability. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
 
+The selected division label and those age conflicts have no direct effect on the current
+model inputs, predictions, or weigh-in policy selection. For a Junior age cohort in an
+IPF analysis, use the calendar years the lifter turns 19 through 23, regardless of their
+entered division. [Lab Log 03](log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction)
+
 ## ADR-004: Strict Chronological Splits (`<=2023` / `2024` / `>=2025`)
 - **Status:** Accepted (Milestone 1)
 - **Context:** Random row splits leak future meet environments and inflate accuracy when lifters appear in both train and test within overlapping time periods.
@@ -98,6 +103,11 @@ benchmark uses the actual recorded weigh-ins.
 Evaluate the adjustment at the same uncertainty as the gap-aware prior to isolate its
 effect on the mean. Keep the unadjusted estimate available because the shared adjustment
 worsened predictions for lighter weigh-ins on both held-out splits. [Lab Log 03 follow-up](log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes)
+
+The next comparison fit separate slopes for losses and gains. Selecting by mean absolute
+error in 2024 preferred the original estimate for lighter weigh-ins and the separate
+adjustment for heavier weigh-ins. Report this choice on later meets and keep all candidate
+priors available for Stage 2. [Lab Log 03](log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction)
 
 ## ADR-009 Include Guests in Performance Data
 

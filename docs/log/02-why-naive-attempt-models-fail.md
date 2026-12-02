@@ -62,6 +62,9 @@ to add record-chip candidates. [ADR-006](../decisions.md#adr-006-standard-load-s
 
 ## Reproduction
 
+The results above use the guest-excluding cohort from commit `0591237`. The current ETL
+also includes valid guest performances. [ADR-009](../decisions.md#adr-009-include-guests-in-performance-data)
+
 Run `make baseline` after `make etl`. On macOS, the LightGBM wheel requires an OpenMP
 runtime such as Homebrew's `libomp`. [LightGBM installation guide](https://lightgbm.readthedocs.io/en/stable/Installation-Guide.html)
 

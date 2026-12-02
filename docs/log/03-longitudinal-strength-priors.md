@@ -1,5 +1,9 @@
 # 03 — Longitudinal Strength Priors
 
+The original backtest and first weigh-in comparison use the guest-excluding cohort
+through commit `4c3e520`. The latest comparison uses the rebuilt cohort with guests.
+[ADR-009](../decisions.md#adr-009-include-guests-in-performance-data)
+
 For test lifters returning after more than a year, allowing uncertainty to grow with the
 gap improved Gaussian negative log likelihood from 4.738 to 4.492. The nominal 80%
 intervals then covered 86.4% of observed bests, up from 76.2% with fixed uncertainty.
@@ -103,3 +107,42 @@ the next step before choosing which prior to use in the attempt model.
 frozen exponents and bodyweight cohorts. The Parquet adds `bodyweight_ratio` and
 `bodyweight_mean_kg` alongside the original prior columns. The repeat run produced
 byte-identical outputs.
+
+## Selecting an adjustment by weigh-in direction
+
+The new candidate estimates one slope for lighter weigh-ins and one for heavier weigh-ins
+for each lift. The slopes use training pairs through 2023 and the same ratio range of
+0.80–1.25. The prior remains anchored to the previous best when the ratio is 1. All
+candidates use the same gap-dependent uncertainty.
+
+We chose by mean absolute error (MAE) in 2024 among the original prior, the shared
+bodyweight adjustment, and the separate slopes. Every eligible nonzero change counts in
+this comparison. Ties prefer the original prior and then the shared adjustment.
+
+| 2024 weigh-in | Scored bests | Original MAE (kg) | Shared MAE (kg) | Separate slopes MAE (kg) | Choice |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Lighter | 73,490 | 9.01 | 9.48 | 9.31 | Original prior |
+| Heavier | 121,858 | 11.07 | 9.63 | 9.49 | Separate adjustment |
+
+With those choices fixed, we scored 2025–2026. Unknown, unchanged, and out-of-range
+weigh-ins use the original prior. The table includes subsets of the pooled test results.
+
+| Test cohort | Scored bests | Original MAE (kg) | Shared MAE (kg) | Selected policy MAE (kg) |
+| --- | ---: | ---: | ---: | ---: |
+| All observed bests | 551,560 | 15.41 | 15.00 | 14.85 |
+| Lighter | 146,932 | 9.02 | 9.42 | 9.02 |
+| Heavier | 222,531 | 10.71 | 9.43 | 9.32 |
+| Lighter after more than 365 days | 24,817 | 12.32 | 12.66 | 12.32 |
+| Heavier after more than 365 days | 44,846 | 15.41 | 13.12 | 12.90 |
+
+Age, age class, entered division, and weight class are absent from the model inputs and
+the policy selection. The adjustment uses measured bodyweight. A performance listed
+under both Junior and Open contributes one outcome per lift. A different division label
+or conflicting age in that group has no direct effect on the prediction. [Deduplication decision](../decisions.md#adr-003-deduplicate-multi-division-entries-to-physical-performances)
+
+`make strength` emits protocol v3 with selection metadata and a long-layoff breakdown.
+The prior table adds `directional_mean_kg`. All candidate estimates in that table use only
+earlier training data for fitting. The 2024-selected policy is scored in the test report.
+The guest-inclusive meet Parquet had SHA-256
+`c4281e931d89e2920fd8f88e75a7f7854b9eb22068f95ac8a3632a93f75528bb`. A repeat run produced
+byte-identical results. The previous guest-excluding cohort led to the same policy choices.
