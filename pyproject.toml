@@ -17,6 +17,9 @@ dependencies = [
   "matplotlib>=3.9,<4.0",
 ]
 
+[project.optional-dependencies]
+modeling = ["lightgbm>=4.7,<5.0"]
+
 [dependency-groups]
 dev = [
   "pytest>=8.3,<9.0",
