@@ -159,3 +159,59 @@ With later rows removed, the expected make rates reproduced exactly for all
 1,820,144 scored observations through 2022. Run `make attempt-reliability` after
 `make attempt-effort` to generate `attempt_reliability_models.json` and
 `attempt_reliability_evaluation.json`.
+
+## A smooth logistic curve for each attempt state
+
+Compare the working strength-relative model with a challenger that has an explicit
+load-response curve. Express candidate load in pre-meet prior standard deviations
+as `z = (weight_kg - strength_mean_kg) / strength_sd_kg`. The challenger uses log odds
+`state_score + group_intercept - group_slope * z`. The group uses lift, attempt
+number, and the previous result, with a shared lift-and-slot fallback for unseen
+results. Fit positive slopes and shrink group parameters toward the broader group
+with a quadratic penalty of 32.
+
+Fit initial group curves on the training period. Train a 300-tree, 31-leaf-cap
+LightGBM to predict a log-odds correction using the reference model's fixed state
+features. Use the initial curve as the per-row training offset. Refit the group
+curves with the learned correction held fixed. Candidate weight enters through
+the explicit curve. A positive affine recalibration of log odds fit on 2024
+preserves its smooth decreasing shape.
+
+Fit a constrained LightGBM control at the same 300-tree, 31-leaf budget,
+learning rate, feature sampling fraction, and regularization. This control uses
+the reference's dynamic load features and pooled isotonic calibration. The
+raw score comparison precedes the Stage 2 calibration.
+
+Use the same history-eligible dates, lift priors, and observed attempts for all
+three models. Compare raw 2024 log loss for selection and scores in the existing
+2025–2026 benchmark. Score small third-deadlift jumps after makes and misses
+separately. Measure the predicted drop for an additional 5 kg on the same
+fixed-state grids. The curves describe model sensitivity at alternative loads.
+
+| Metric | Strength-relative reference | Compact LightGBM | Smooth curve |
+| --- | ---: | ---: | ---: |
+| Trees / leaf cap | 988 / 63 | 300 / 31 | 300 / 31 |
+| Calibration-inclusive model JSON (MB) | 7.12 | 1.13 | 1.12 |
+| 2024 raw log loss | 0.41731 | 0.41919 | 0.41999 |
+| 2025–2026 raw log loss | 0.41699 | 0.41864 | 0.41956 |
+| 2025–2026 pooled log loss | 0.41710 | 0.41864 | 0.41949 |
+| 2025–2026 pooled ECE (pp) | 0.203 | 0.235 | 0.113 |
+| 2025–2026 third-deadlift log loss | 0.62036 | 0.62218 | 0.62448 |
+| 2025–2026 small third-deadlift jump log loss | 0.67834 | 0.67878 | 0.68168 |
+| Small-jump bias after a make (pp) | +6.45 | +6.54 | +7.08 |
+| Small-jump bias after a miss (pp) | −6.68 | −6.73 | −7.99 |
+| Mean predicted drop for +5 kg on third deadlift (pp) | 8.07 | 7.20 | 3.42 |
+| Increasing steps / standard-load comparisons | 0 / 171,256 | 0 / 171,256 | 0 / 171,256 |
+
+All three score the same 1,139,679 test attempts. The compact control improved
+on the smooth model's raw and calibrated log loss at a comparable artifact size.
+The smooth model improved pooled calibration error and had higher error on third
+deadlifts and small jumps. Its 3.42-point drop per 5 kg is an average prediction
+over the same 15,202 third-deadlift load pairs. Historical choices directly assess
+forecasts at recorded loads. Retain the strength-relative reference and use the
+smooth model as a sensitivity comparison.
+
+Run `make smooth-response` after `make attempt-effort` to write
+`smooth_response_models.json` and `smooth_response_evaluation.json`. The smooth
+model payload and its metrics reproduced exactly when the run included the
+capacity-matched control.

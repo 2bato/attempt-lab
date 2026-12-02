@@ -101,6 +101,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Backtest earlier-attempt and completed-lift context ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#earlier-attempts-and-completed-lifts))
   - [x] Compare strength-relative earlier attempts and audit small third-deadlift jumps ([ADR-023](docs/decisions.md#adr-023-include-strength-relative-earlier-attempts))
   - [x] Compare history-based make rates adjusted for earlier attempt difficulty ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md#difficulty-adjusted-attempt-history))
+  - [x] Compare smooth logistic load-response curves with constrained LightGBM at matched capacity ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md#a-smooth-logistic-curve-for-each-attempt-state))
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [x] Check calibration separately by lift and attempt slot before the planner replay ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt))
   - [x] Establish the history-eligible model benchmark and compare latest-best with full-history features ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history))
