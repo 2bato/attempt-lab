@@ -279,3 +279,24 @@ historical attempts. Use recorded outcomes to check forecasts at the weights
 actually taken. Treat alternative outcomes as model estimates.
 [Load-response audit](log/04-calibrated-monotonic-attempt-model.md#auditing-load-response-at-fixed-attempt-states)
 · [Capacity comparison](log/04-calibrated-monotonic-attempt-model.md#comparing-lightgbm-capacity)
+
+## ADR-021 Adopt Full-Context Jump-Constrained Booster
+
+**Status** — Accepted as the Stage 2 v2 model for Milestone 3 planning.
+
+Extend the `300`-tree, `63`-leaf monotonic LightGBM model with dynamically recomputed
+`-1`-constrained jump ratios (`jump_kg`, `jump_pct`, `weight_over_opener`,
+`weight_over_typical_best`) and strictly pre-meet lifter/gap/federation context
+(`gap_days`, `bodyweight_ratio`, `BodyweightKg`, `age_at_meet`, `prior_meet_count`,
+`days_since_prev_meet`, `sex_code`, `is_ipf_affiliate`, `federation_code` using a
+`48`-federation training vocabulary with unseen/null mapped to `0`).
+
+Partitioning into separate `per_slot_boosters` (`3` boosters, `6.18 MB`) or
+`per_lift_slot_boosters` (`9` boosters, `18.26 MB`) did not beat the shared
+`full_context` booster (`2.12 MB`) on 2024 raw log loss (`0.41916` vs. `0.41926`
+and `0.42019`), while `full_context` reduced 2025–2026 test log loss to `0.41846`
+(`0.78978` ROC AUC) and cut `>10%` third-deadlift overprediction from `+8.02 pp`
+to `-0.03 pp` with zero monotonicity violations. Keep pooled calibration for the
+general planner and per-slot calibration (`0.494 pp` third-deadlift ECE) as a
+selectable option for podium/third-deadlift replays.
+[Lab Log 05](log/05-stage2-feature-and-slot-upgrades.md)

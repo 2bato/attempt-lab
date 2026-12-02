@@ -27,6 +27,16 @@ FEATURE_CONSTRAINTS = {
     "attempt_num": 0,
     "lift": 0,
 }
+DYNAMIC_LOAD_CONSTRAINTS = {
+    "jump_kg": -1,
+    "jump_pct": -1,
+    "weight_over_opener": -1,
+    "weight_over_typical_best": -1,
+}
+ALL_MONOTONE_CONSTRAINTS = FEATURE_CONSTRAINTS | DYNAMIC_LOAD_CONSTRAINTS
+SEX_VALUES = ("F", "M", "Mx")
+CATEGORICAL_FEATURES = ("lift", "sex_code", "federation_code")
+
 BOOSTING_ROUNDS = 150
 PROBABILITY_FLOOR = 1e-6
 MODEL_FORMAT_VERSION = 1
@@ -45,21 +55,84 @@ PARAMETERS = {
 }
 
 
+def build_federation_vocab(train: pl.DataFrame, *, min_attempts: int = 5_000) -> tuple[str, ...]:
+    """Return sorted training federations meeting the minimum sample count."""
+    counts = (
+        train.filter(pl.col("Federation").is_not_null())
+        .group_by("Federation")
+        .agg(pl.len().alias("_n"))
+        .filter(pl.col("_n") >= min_attempts)
+        .sort("Federation")
+    )
+    return tuple(counts["Federation"].to_list())
+
+
 def attempt_features(
-    frame: pl.DataFrame, feature_names: Sequence[str] | None = None
+    frame: pl.DataFrame,
+    feature_names: Sequence[str] | None = None,
+    federation_vocab: Sequence[str] = (),
 ) -> pl.DataFrame:
-    """Compute every load-dependent feature from the candidate load and fixed prior."""
+    """Compute every load-dependent and categorical feature from fixed context."""
+    target_names = list(FEATURE_CONSTRAINTS if feature_names is None else feature_names)
+    requested = set(target_names)
     weight = pl.col("weight_kg")
     mean = pl.col("strength_mean_kg")
     sd = pl.col("strength_sd_kg")
     valid = ((mean > 0) & mean.is_finite() & (sd > 0) & sd.is_finite()).fill_null(False)
     if not frame.select(valid.all()).item():
         raise ValueError("Every attempt needs a finite, positive strength prior mean and spread")
-    return frame.with_columns(
+
+    derived: list[pl.Expr] = [
         (weight / mean).alias("weight_over_prior"),
         ((weight - mean) / sd).alias("load_z"),
-        pl.col("lift").cast(pl.Enum(LIFTS)).to_physical(),
-    ).select(*(FEATURE_CONSTRAINTS if feature_names is None else feature_names))
+    ]
+    if "lift" in requested:
+        derived.append(pl.col("lift").cast(pl.Enum(LIFTS)).to_physical())
+    if "jump_kg" in requested or "jump_pct" in requested:
+        prev = pl.col("prev_weight_kg")
+        valid_prev = prev.is_finite() & (prev > 0)
+        jump_kg = pl.when(valid_prev).then(weight - prev).otherwise(None).cast(pl.Float64)
+        if "jump_kg" in requested:
+            derived.append(jump_kg.alias("jump_kg"))
+        if "jump_pct" in requested:
+            derived.append(
+                pl.when(valid_prev)
+                .then((weight - prev) / prev)
+                .otherwise(None)
+                .cast(pl.Float64)
+                .alias("jump_pct")
+            )
+    if "weight_over_opener" in requested:
+        opener = pl.col("opener_weight_kg")
+        derived.append(
+            pl.when(opener.is_finite() & (opener > 0))
+            .then(weight / opener)
+            .otherwise(None)
+            .cast(pl.Float64)
+            .alias("weight_over_opener")
+        )
+    if "weight_over_typical_best" in requested:
+        typical = pl.col("history_typical_best_kg")
+        derived.append(
+            pl.when(typical.is_finite() & (typical > 0))
+            .then(weight / typical)
+            .otherwise(None)
+            .cast(pl.Float64)
+            .alias("weight_over_typical_best")
+        )
+    if "sex_code" in requested:
+        derived.append(
+            pl.col("Sex").cast(pl.Enum(SEX_VALUES), strict=False).to_physical().alias("sex_code")
+        )
+    if "federation_code" in requested:
+        fed_map = {fed: idx + 1 for idx, fed in enumerate(federation_vocab)}
+        derived.append(
+            pl.col("Federation")
+            .replace_strict(fed_map, default=0, return_dtype=pl.Int32)
+            .fill_null(0)
+            .alias("federation_code")
+        )
+    return frame.with_columns(derived).select(*target_names)
 
 
 @dataclass(frozen=True)
@@ -112,42 +185,75 @@ def fit_slot_calibrations(scored: pl.DataFrame) -> dict[tuple[str, int], Isotoni
     }
 
 
+def _apply_slot_calibration(
+    frame: pl.DataFrame,
+    raw: NDArray[np.float64],
+    calibration: IsotonicCalibration,
+    slot_calibration: dict[tuple[str, int], IsotonicCalibration],
+) -> NDArray[np.float64]:
+    probabilities = calibration.predict(raw)
+    if slot_calibration:
+        lifts = frame["lift"].to_numpy()
+        slots = frame["attempt_num"].to_numpy()
+        for (lift, slot), slot_map in slot_calibration.items():
+            rows = (lifts == lift) & (slots == slot)
+            if rows.any():
+                probabilities[rows] = slot_map.predict(raw[rows])
+    return probabilities
+
+
+def _slot_calibration_to_list(
+    slot_calibration: dict[tuple[str, int], IsotonicCalibration],
+) -> list[dict]:
+    return [
+        {"lift": lift, "attempt_num": attempt_num, **calibration.to_dict()}
+        for (lift, attempt_num), calibration in sorted(slot_calibration.items())
+    ]
+
+
+def _slot_calibration_from_list(entries: list[dict]) -> dict[tuple[str, int], IsotonicCalibration]:
+    return {
+        (group["lift"], group["attempt_num"]): IsotonicCalibration.from_dict(group)
+        for group in entries
+    }
+
+
 @dataclass(frozen=True)
 class MonotonicAttemptModel:
     booster: Booster
     calibration: IsotonicCalibration
     slot_calibration: dict[tuple[str, int], IsotonicCalibration] = field(default_factory=dict)
+    federation_vocab: tuple[str, ...] = ()
 
     def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
         return self.booster.predict(
-            attempt_features(frame, self.booster.feature_name()).to_numpy(),
+            attempt_features(frame, self.booster.feature_name(), self.federation_vocab).to_numpy(),
             num_threads=PARAMETERS["num_threads"],
         )
 
     def calibrate(self, frame: pl.DataFrame, raw: NDArray[np.float64]) -> NDArray[np.float64]:
-        probabilities = self.calibration.predict(raw)
-        if self.slot_calibration:
-            lifts = frame["lift"].to_numpy()
-            slots = frame["attempt_num"].to_numpy()
-            for (lift, slot), calibration in self.slot_calibration.items():
-                rows = (lifts == lift) & (slots == slot)
-                probabilities[rows] = calibration.predict(raw[rows])
-        return probabilities
+        return _apply_slot_calibration(frame, raw, self.calibration, self.slot_calibration)
 
     def predict(self, frame: pl.DataFrame) -> NDArray[np.float64]:
         return self.calibrate(frame, self.predict_raw(frame))
 
+    def with_slot_calibration(
+        self, slot_calibration: dict[tuple[str, int], IsotonicCalibration]
+    ) -> MonotonicAttemptModel:
+        return MonotonicAttemptModel(
+            self.booster, self.calibration, slot_calibration, self.federation_vocab
+        )
+
     def to_dict(self) -> dict:
-        saved = {
+        saved: dict = {
             "format_version": MODEL_FORMAT_VERSION,
             "booster": self.booster.model_to_string(),
             **self.calibration.to_dict(),
         }
         if self.slot_calibration:
-            saved["slot_calibration"] = [
-                {"lift": lift, "attempt_num": attempt_num, **calibration.to_dict()}
-                for (lift, attempt_num), calibration in sorted(self.slot_calibration.items())
-            ]
+            saved["slot_calibration"] = _slot_calibration_to_list(self.slot_calibration)
+        if self.federation_vocab:
+            saved["federation_vocab"] = list(self.federation_vocab)
         return saved
 
     @classmethod
@@ -159,11 +265,35 @@ class MonotonicAttemptModel:
         return cls(
             lgb.Booster(model_str=saved["booster"]),
             IsotonicCalibration.from_dict(saved),
-            {
-                (group["lift"], group["attempt_num"]): IsotonicCalibration.from_dict(group)
-                for group in saved.get("slot_calibration", [])
-            },
+            _slot_calibration_from_list(saved.get("slot_calibration", [])),
+            tuple(saved.get("federation_vocab", ())),
         )
+
+
+def _train_single_booster(
+    train: pl.DataFrame,
+    feature_names: Sequence[str],
+    *,
+    federation_vocab: Sequence[str],
+    boosting_rounds: int,
+    num_leaves: int,
+) -> Booster:
+    import lightgbm as lgb
+
+    constraints = [ALL_MONOTONE_CONSTRAINTS.get(name, 0) for name in feature_names]
+    parameters = {
+        **PARAMETERS,
+        "num_leaves": num_leaves,
+        "monotone_constraints": constraints,
+    }
+    categoricals = [name for name in CATEGORICAL_FEATURES if name in feature_names]
+    dataset = lgb.Dataset(
+        attempt_features(train, feature_names, federation_vocab).to_numpy(),
+        label=train["made"].to_numpy(),
+        feature_name=list(feature_names),
+        categorical_feature=categoricals,
+    )
+    return lgb.train(parameters, dataset, num_boost_round=boosting_rounds)
 
 
 def fit_attempt_model(
@@ -171,34 +301,218 @@ def fit_attempt_model(
     validation: pl.DataFrame,
     *,
     context_features: tuple[str, ...] = (),
+    extra_load_features: tuple[str, ...] = (),
+    federation_vocab: tuple[str, ...] = (),
     boosting_rounds: int = BOOSTING_ROUNDS,
     num_leaves: int = PARAMETERS["num_leaves"],
+    fit_slot_cal: bool = False,
 ) -> MonotonicAttemptModel:
     """Fit the constrained booster on training attempts and calibrate on validation."""
-    import lightgbm as lgb
-
     if train["made"].n_unique() != 2 or validation["made"].n_unique() != 2:
         raise ValueError("Training and validation each require both made and missed attempts")
-    constraints = FEATURE_CONSTRAINTS | {
-        name: 0 for name in context_features if name not in FEATURE_CONSTRAINTS
-    }
-    feature_names = list(constraints)
-    parameters = {
-        **PARAMETERS,
-        "num_leaves": num_leaves,
-        "monotone_constraints": list(constraints.values()),
-    }
-    dataset = lgb.Dataset(
-        attempt_features(train, feature_names).to_numpy(),
-        label=train["made"].to_numpy(),
-        feature_name=feature_names,
-        categorical_feature=["lift"],
+    feature_names = list(
+        dict.fromkeys([*FEATURE_CONSTRAINTS, *extra_load_features, *context_features])
     )
-    booster = lgb.train(parameters, dataset, num_boost_round=boosting_rounds)
+    booster = _train_single_booster(
+        train,
+        feature_names,
+        federation_vocab=federation_vocab,
+        boosting_rounds=boosting_rounds,
+        num_leaves=num_leaves,
+    )
     validation_scores = booster.predict(
-        attempt_features(validation, feature_names).to_numpy(),
+        attempt_features(validation, feature_names, federation_vocab).to_numpy(),
         num_threads=PARAMETERS["num_threads"],
     )
-    return MonotonicAttemptModel(
-        booster, IsotonicCalibration.fit(validation_scores, validation["made"].to_numpy())
+    pooled = IsotonicCalibration.fit(validation_scores, validation["made"].to_numpy())
+    slot_cal: dict[tuple[str, int], IsotonicCalibration] = {}
+    if fit_slot_cal:
+        scored = validation.select("lift", "attempt_num", "made").with_columns(
+            pl.Series("raw_probability", validation_scores)
+        )
+        slot_cal = fit_slot_calibrations(scored)
+    return MonotonicAttemptModel(booster, pooled, slot_cal, federation_vocab)
+
+
+def _prune_partition_features(
+    feature_names: Sequence[str], partition_keys: tuple[str, ...], key: tuple
+) -> list[str]:
+    """Drop features that are constant or structurally absent inside a partition."""
+    key_map = dict(zip(partition_keys, key, strict=True))
+    excluded = set(partition_keys)
+    slot = key_map.get("attempt_num")
+    if slot == 1:
+        excluded.update(
+            {
+                "prev_weight_kg",
+                "prev_made",
+                "jump_kg",
+                "jump_pct",
+                "opener_weight_kg",
+                "opener_made",
+                "weight_over_opener",
+                "prior_makes_this_lift",
+            }
+        )
+    elif slot == 2:
+        excluded.update({"opener_weight_kg", "opener_made", "weight_over_opener"})
+
+    lift = key_map.get("lift")
+    if lift == "squat":
+        excluded.update(
+            {
+                "squat_best_over_prior",
+                "squat_makes_count",
+                "bench_best_over_prior",
+                "bench_makes_count",
+            }
+        )
+    elif lift == "bench":
+        excluded.update({"bench_best_over_prior", "bench_makes_count"})
+    return [name for name in feature_names if name not in excluded]
+
+
+def _partition_mask(frame: pl.DataFrame, partition_keys: tuple[str, ...], key: tuple) -> NDArray:
+    mask = np.ones(frame.height, dtype=bool)
+    for col, value in zip(partition_keys, key, strict=True):
+        mask &= frame[col].to_numpy() == value
+    return mask
+
+
+@dataclass(frozen=True)
+class PartitionedMonotonicModel:
+    """Collection of slot- or lift-slot-specific monotonic boosters with shared calibration."""
+
+    partition_keys: tuple[str, ...]
+    boosters: dict[tuple, Booster]
+    calibration: IsotonicCalibration
+    slot_calibration: dict[tuple[str, int], IsotonicCalibration] = field(default_factory=dict)
+    federation_vocab: tuple[str, ...] = ()
+
+    def predict_raw(self, frame: pl.DataFrame) -> NDArray[np.float64]:
+        predictions = np.empty(frame.height, dtype=np.float64)
+        covered = np.zeros(frame.height, dtype=bool)
+        for key, booster in self.boosters.items():
+            mask = _partition_mask(frame, self.partition_keys, key)
+            if not mask.any():
+                continue
+            subframe = frame.filter(pl.Series(mask))
+            features = attempt_features(
+                subframe, booster.feature_name(), self.federation_vocab
+            ).to_numpy()
+            predictions[mask] = booster.predict(
+                features, num_threads=PARAMETERS["num_threads"]
+            )
+            covered |= mask
+        if not covered.all():
+            raise ValueError("Missing partitioned booster for one or more rows in frame")
+        return predictions
+
+    def calibrate(self, frame: pl.DataFrame, raw: NDArray[np.float64]) -> NDArray[np.float64]:
+        return _apply_slot_calibration(frame, raw, self.calibration, self.slot_calibration)
+
+    def predict(self, frame: pl.DataFrame) -> NDArray[np.float64]:
+        return self.calibrate(frame, self.predict_raw(frame))
+
+    def with_slot_calibration(
+        self, slot_calibration: dict[tuple[str, int], IsotonicCalibration]
+    ) -> PartitionedMonotonicModel:
+        return PartitionedMonotonicModel(
+            self.partition_keys,
+            self.boosters,
+            self.calibration,
+            slot_calibration,
+            self.federation_vocab,
+        )
+
+    def to_dict(self) -> dict:
+        saved: dict = {
+            "model_type": "partitioned_monotonic",
+            "format_version": MODEL_FORMAT_VERSION,
+            "partition_keys": list(self.partition_keys),
+            "partitions": [
+                {"key": list(key), "booster": booster.model_to_string()}
+                for key, booster in sorted(self.boosters.items())
+            ],
+            **self.calibration.to_dict(),
+        }
+        if self.slot_calibration:
+            saved["slot_calibration"] = _slot_calibration_to_list(self.slot_calibration)
+        if self.federation_vocab:
+            saved["federation_vocab"] = list(self.federation_vocab)
+        return saved
+
+    @classmethod
+    def from_dict(cls, saved: dict) -> PartitionedMonotonicModel:
+        import lightgbm as lgb
+
+        if saved.get("format_version") != MODEL_FORMAT_VERSION:
+            raise ValueError(f"Unsupported attempt model version {saved.get('format_version')}")
+        return cls(
+            tuple(saved["partition_keys"]),
+            {
+                tuple(entry["key"]): lgb.Booster(model_str=entry["booster"])
+                for entry in saved["partitions"]
+            },
+            IsotonicCalibration.from_dict(saved),
+            _slot_calibration_from_list(saved.get("slot_calibration", [])),
+            tuple(saved.get("federation_vocab", ())),
+        )
+
+
+def load_monotonic_model(saved: dict) -> MonotonicAttemptModel | PartitionedMonotonicModel:
+    """Deserialize either a single-booster or partitioned monotonic model."""
+    if saved.get("model_type") == "partitioned_monotonic":
+        return PartitionedMonotonicModel.from_dict(saved)
+    return MonotonicAttemptModel.from_dict(saved)
+
+
+def fit_partitioned_attempt_model(
+    train: pl.DataFrame,
+    validation: pl.DataFrame,
+    *,
+    partition_keys: tuple[str, ...],
+    context_features: tuple[str, ...] = (),
+    extra_load_features: tuple[str, ...] = (),
+    federation_vocab: tuple[str, ...] = (),
+    boosting_rounds: int = BOOSTING_ROUNDS,
+    num_leaves: int = PARAMETERS["num_leaves"],
+    fit_slot_cal: bool = True,
+) -> PartitionedMonotonicModel:
+    """Fit separate constrained boosters per partition and calibrate on validation."""
+    if train["made"].n_unique() != 2 or validation["made"].n_unique() != 2:
+        raise ValueError("Training and validation each require both made and missed attempts")
+    base_features = list(
+        dict.fromkeys([*FEATURE_CONSTRAINTS, *extra_load_features, *context_features])
     )
+    boosters: dict[tuple, Booster] = {}
+    for key_vals, part_train in train.sort(*partition_keys).group_by(
+        *partition_keys, maintain_order=True
+    ):
+        key = key_vals if isinstance(key_vals, tuple) else (key_vals,)
+        if part_train["made"].n_unique() != 2:
+            raise ValueError(f"Partition {key} requires both made and missed training attempts")
+        part_features = _prune_partition_features(base_features, partition_keys, key)
+        boosters[key] = _train_single_booster(
+            part_train,
+            part_features,
+            federation_vocab=federation_vocab,
+            boosting_rounds=boosting_rounds,
+            num_leaves=num_leaves,
+        )
+
+    placeholder_cal = IsotonicCalibration(
+        np.array([0.0, 1.0]), np.array([PROBABILITY_FLOOR, 1 - PROBABILITY_FLOOR])
+    )
+    raw_model = PartitionedMonotonicModel(
+        partition_keys, boosters, placeholder_cal, {}, federation_vocab
+    )
+    validation_scores = raw_model.predict_raw(validation)
+    pooled = IsotonicCalibration.fit(validation_scores, validation["made"].to_numpy())
+    slot_cal: dict[tuple[str, int], IsotonicCalibration] = {}
+    if fit_slot_cal:
+        scored = validation.select("lift", "attempt_num", "made").with_columns(
+            pl.Series("raw_probability", validation_scores)
+        )
+        slot_cal = fit_slot_calibrations(scored)
+    return PartitionedMonotonicModel(partition_keys, boosters, pooled, slot_cal, federation_vocab)
