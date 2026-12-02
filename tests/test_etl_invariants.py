@@ -179,6 +179,35 @@ def test_guest_performances_are_retained_and_deduplicated() -> None:
     assert attempts.filter(pl.col("Name") == "Guest Lifter")["made"].sum() == 3
 
 
+def test_age_is_reconciled_independently_of_the_chosen_performance() -> None:
+    meet = {
+        "Event": "SBD",
+        "Equipment": "Raw",
+        "Tested": "Yes",
+        "Federation": "CPU",
+        "Date": "2024-06-01",
+        "MeetName": "Open",
+        "Squat1Kg": 150.0,
+    }
+    raw = _synthetic_raw_df(
+        [
+            {**meet, "Name": "Conflict", "Division": "Junior", "Age": 19.0},
+            {**meet, "Name": "Conflict", "Division": "Open", "Age": 20.5, "Squat2Kg": 155.0},
+            {**meet, "Name": "One Age", "Division": "Junior", "Age": 19.5},
+            {**meet, "Name": "One Age", "Division": "Open", "Squat2Kg": 155.0},
+            {**meet, "Name": "Unknown", "Division": "Open", "Age": float("inf")},
+        ]
+    )
+    meets, _, summary = transform_raw_frame(raw)
+    rows = meets.sort("Name").select("Name", "Division", "age_at_meet").rows()
+    assert rows == [
+        ("Conflict", "Open", None),
+        ("One Age", "Open", 19.5),
+        ("Unknown", "Open", None),
+    ]
+    assert summary["age_at_meet_rows"] == 1
+
+
 def test_same_day_meets_do_not_leak_prior_count() -> None:
     """Two distinct meets on the same Date must share the same strictly-earlier prior_meet_count."""
     raw = _synthetic_raw_df(

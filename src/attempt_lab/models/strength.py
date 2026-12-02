@@ -19,6 +19,12 @@ INITIAL_SD_KG = 75.0
 
 def lift_outcomes(meets: pl.LazyFrame) -> pl.LazyFrame:
     """Describe the first three attempts on each lift, including missing bests."""
+    # Older meet tables have no age reconciled across divisions.
+    age = (
+        pl.col("age_at_meet")
+        if "age_at_meet" in meets.collect_schema()
+        else pl.lit(None, pl.Float64)
+    )
     lifts = []
     for lift, prefix in LIFT_COLUMN_PREFIX.items():
         attempts = [pl.col(f"{prefix}{number}Kg") for number in (1, 2, 3)]
@@ -26,6 +32,7 @@ def lift_outcomes(meets: pl.LazyFrame) -> pl.LazyFrame:
         lifts.append(
             meets.select(
                 *MEET_COLUMNS,
+                age.alias("age_at_meet"),
                 pl.lit(lift).alias("lift"),
                 pl.max_horizontal(
                     pl.when(taken & (attempt > 0)).then(attempt)

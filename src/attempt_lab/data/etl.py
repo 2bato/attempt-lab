@@ -138,6 +138,8 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
         [pl.col(c).is_not_null().cast(pl.Int8) for c in ATTEMPT_COLS]
     )
     numeric_place = pl.col("Place").cast(pl.Int64, strict=False)
+    age = pl.col("Age")
+    reported_age = pl.when(age.is_finite() & (age > 0)).then(age)
 
     ranked = (
         has_attempt_detail.with_columns(
@@ -146,6 +148,9 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
                 pl.col("TotalKg").is_not_null().cast(pl.Int8).alias("_has_total"),
                 numeric_place.alias("_numeric_place"),
                 pl.len().over(DEDUPE_KEY).cast(pl.Int32).alias("divisions_count"),
+                pl.when(reported_age.drop_nulls().n_unique().over(DEDUPE_KEY) == 1)
+                .then(reported_age.max().over(DEDUPE_KEY))
+                .alias("age_at_meet"),
             ]
         )
         .sort(
@@ -313,6 +318,7 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
         "multi_division_extra_rows": multi_division_extra_rows,
         "dq_retained_rows": meets.filter(pl.col("Place") == "DQ").height,
         "guest_retained_rows": meets.filter(pl.col("Place") == "G").height,
+        "age_at_meet_rows": meets["age_at_meet"].count(),
         "bombout_rows": meets.filter(pl.col("is_bombout")).height,
         "unique_lifters": meets.select(pl.col("Name").n_unique()).item(),
         "total_attempt_slots": attempts.height,
