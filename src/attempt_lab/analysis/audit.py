@@ -414,7 +414,7 @@ def plot_selection_bias_paradox(metrics: dict, out_path: Path) -> None:
         )
 
     fig.suptitle(
-        "The Selection-Bias Paradox in OpenPowerlifting Attempts (Raw SBD)",
+        "The Selection-Bias Paradox in OpenPowerlifting Attempts (Raw Tested SBD)",
         fontsize=13,
         fontweight="bold",
         y=0.99,
@@ -514,8 +514,9 @@ def plot_attempt_funnel_and_bombouts(metrics: dict, out_path: Path) -> None:
     ax2.set_ylim(0, 68)
     ax2.legend(loc="upper left", fontsize=8.5)
 
+    total_k = metrics["overall_bombout"]["n"] / 1000.0
     fig.suptitle(
-        "Attempt Attrition and Tail Risk Across 877K Raw SBD Meet Entries",
+        f"Attempt Attrition and Tail Risk Across {total_k:.0f}K Raw Tested SBD Meet Entries",
         fontsize=13,
         fontweight="bold",
         y=0.99,
@@ -553,7 +554,7 @@ def plot_temporal_splits(metrics: dict, out_path: Path) -> None:
 
     ax.axvline(2023.5, color="#55534d", linestyle="--", linewidth=1.0)
     ax.axvline(2024.5, color="#55534d", linestyle="--", linewidth=1.0)
-    ax.set_title("Annual Raw SBD Meet Entries by Chronological Split (2005–2026)", pad=10)
+    ax.set_title("Annual Raw Tested SBD Meet Entries by Chronological Split (2005–2026)", pad=10)
     ax.set_xlabel("Competition year")
     ax.set_ylabel("Deduplicated meet entries (thousands)")
     ax.set_xticks(years[::2])

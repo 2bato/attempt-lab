@@ -11,6 +11,7 @@ OpenPowerlifting Bulk ZIP (~3.5M+ rows)
         │
         ▼
 [Offline ETL: Polars + DuckDB → Parquet]
+  • Scope: Raw Tested SBD (Equipment=Raw, Event=SBD, Tested=Yes)
   • Dedupe multi-division entries per meet
   • Retain bomb-outs (DQ); exclude NS / G / DD
   • Strict temporal splits (≤2023 train / 2024 val / ≥2025 test)

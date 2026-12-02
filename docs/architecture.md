@@ -8,7 +8,7 @@ Given a lifter's historical competition record prior to meet day and their live 
 
 1. **Ingestion (`attempt_lab.data.download`):** Fetches the public `openpowerlifting-latest.zip` snapshot and records provenance (`etag`, `last_modified`, `sha256`, `csv_filename`) in `data/raw/manifest.json`.
 2. **Canonicalization (`attempt_lab.data.etl`):**
-   - Scope (v1): `Event == "SBD"`, `Equipment == "Raw"`.
+   - Scope (v1): `Event == "SBD"`, `Equipment == "Raw"`, `Tested == "Yes"` (Raw Tested SBD).
    - Filtering: Excludes `Place` in `{"NS", "G", "DD"}` and historical meets lacking individual attempt columns (`Squat1Kg..Deadlift3Kg`). Explicitly retains `Place == "DQ"` (bomb-outs) to avoid survivorship bias.
    - Deduplication: Multi-division entries (e.g. Junior + Open at the same meet) are collapsed to one physical performance per `(Name, Date, MeetName, Federation, Equipment, Event)`.
    - Outputs:

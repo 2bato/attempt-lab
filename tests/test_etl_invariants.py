@@ -32,6 +32,7 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Division": "Open",
                 "BodyweightKg": 82.5,
                 "Squat1Kg": 200.0,
@@ -50,6 +51,7 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Division": "Junior",
                 "BodyweightKg": 82.5,
                 "Squat1Kg": 200.0,
@@ -69,6 +71,7 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Division": "Junior",
                 "BodyweightKg": 82.8,
                 "Squat1Kg": -215.0,
@@ -80,12 +83,13 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "Date": "2024-06-01",
                 "MeetName": "Nationals",
             },
-            # Excluded Place codes (NS, G, DD) and non-Raw / non-SBD rows
+            # Excluded Place codes (NS, G, DD), untested rows, and non-Raw / non-SBD rows
             {
                 "Name": "Lifter B",
                 "Sex": "F",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Division": "Open",
                 "Squat1Kg": 100.0,
                 "Place": "NS",
@@ -94,10 +98,24 @@ def test_deduplication_and_longitudinal_causality() -> None:
                 "MeetName": "Nationals",
             },
             {
+                "Name": "Lifter Untested",
+                "Sex": "M",
+                "Event": "SBD",
+                "Equipment": "Raw",
+                "Tested": None,
+                "Division": "Open",
+                "Squat1Kg": 250.0,
+                "Place": "1",
+                "Federation": "WRPF",
+                "Date": "2024-06-01",
+                "MeetName": "Untested Pro",
+            },
+            {
                 "Name": "Lifter C",
                 "Sex": "M",
                 "Event": "B",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Bench1Kg": 150.0,
                 "Place": "1",
                 "Federation": "USAPL",
@@ -112,6 +130,7 @@ def test_deduplication_and_longitudinal_causality() -> None:
     assert summary["deduped_meet_entries"] == 2
     assert summary["multi_division_extra_rows"] == 1
     assert summary["dq_retained_rows"] == 1
+    assert summary["dropped_untested_rows"] == 1
     assert summary["excluded_place_counts"]["NS"] == 1
 
     meets_sorted = meets.sort("Date")
@@ -141,6 +160,7 @@ def test_same_day_meets_do_not_leak_prior_count() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Squat1Kg": 180.0,
                 "Place": "1",
                 "Federation": "Fed1",
@@ -152,6 +172,7 @@ def test_same_day_meets_do_not_leak_prior_count() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Squat1Kg": 185.0,
                 "Place": "1",
                 "Federation": "Fed2",
@@ -163,6 +184,7 @@ def test_same_day_meets_do_not_leak_prior_count() -> None:
                 "Sex": "M",
                 "Event": "SBD",
                 "Equipment": "Raw",
+                "Tested": "Yes",
                 "Squat1Kg": 190.0,
                 "Place": "1",
                 "Federation": "Fed1",
@@ -186,9 +208,10 @@ def test_processed_dataset_invariants() -> None:
     meets = pl.read_parquet(MEETS_PARQUET)
     attempts = pl.read_parquet(ATTEMPTS_PARQUET)
 
-    # 1. No multi-division duplicates remain
+    # 1. No multi-division duplicates remain and all entries are drug-tested Raw SBD
     n_unique_keys = meets.select(DEDUPE_KEY).n_unique()
     assert n_unique_keys == meets.height
+    assert meets.filter(pl.col("Tested").is_null() | (pl.col("Tested") != "Yes")).height == 0
 
     # 2. DQ retained, NS/G/DD absent
     assert meets.filter(pl.col("Place") == "DQ").height > 0

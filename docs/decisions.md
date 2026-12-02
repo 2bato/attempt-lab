@@ -4,11 +4,11 @@ Lightweight Architecture Decision Records (ADRs) capturing key modeling and engi
 
 ---
 
-## ADR-001: Restrict v1 Scope to `Equipment == "Raw"` and `Event == "SBD"`
+## ADR-001: Restrict v1 Scope to `Equipment == "Raw"`, `Event == "SBD"`, and `Tested == "Yes"`
 - **Status:** Accepted (Milestone 1)
-- **Context:** OpenPowerlifting covers raw, wraps, single-ply, multi-ply, bench-only, deadlift-only, and push-pull meets. Equipment dynamics (e.g., shirt/suit miss modes and variance) differ fundamentally from raw 3-lift competition.
-- **Decision:** Filter v1 to `Event == "SBD"` and `Equipment == "Raw"`, retaining `Tested` and `Federation` as features.
-- **Consequences:** Cleaner physics, direct relevance to IPF/CPU raw competition, and large enough sample size (>1M deduped entries). Single-lift and equipped extensions remain straightforward future slices.
+- **Context:** OpenPowerlifting covers raw, wraps, single-ply, multi-ply, single-lift events, and both drug-tested and untested federations. Tested vs. untested meets differ meaningfully in weigh-in windows (2-hour IPF/CPU/USAPL vs. 24-hour untested water cuts), peaking/progression variance, and equipment/judging norms (e.g., stiff bars & walkouts vs. deadlift bars & monoliths).
+- **Decision:** Filter v1 to `Event == "SBD"`, `Equipment == "Raw"`, and `Tested == "Yes"`, retaining `Federation` as a feature.
+- **Consequences:** Cleaner physiological and ruleset homogeneity, direct alignment with drug-tested IPF/CPU/USAPL competition, and still ~749K deduped entries (~6.65M taken attempts). Untested, single-lift, and equipped slices remain clean future extensions.
 
 ## ADR-002: Retain Bomb-Outs (`Place == "DQ"`) and Exclude `NS` / `G` / `DD`
 - **Status:** Accepted (Milestone 1)

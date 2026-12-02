@@ -110,11 +110,17 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
     raw_sbd = df.filter((pl.col("Event") == "SBD") & (pl.col("Equipment") == "Raw"))
     raw_sbd_rows = raw_sbd.height
 
+    raw_sbd_tested = raw_sbd.filter((pl.col("Tested") == "Yes").fill_null(False))
+    raw_sbd_tested_rows = raw_sbd_tested.height
+    dropped_untested_rows = raw_sbd_rows - raw_sbd_tested_rows
+
     excluded_place_counts: dict[str, int] = {}
     for code in EXCLUDED_PLACES:
-        excluded_place_counts[code] = raw_sbd.filter(pl.col("Place") == code).height
+        excluded_place_counts[code] = raw_sbd_tested.filter(pl.col("Place") == code).height
 
-    after_place = raw_sbd.filter(~pl.col("Place").is_in(list(EXCLUDED_PLACES)).fill_null(False))
+    after_place = raw_sbd_tested.filter(
+        ~pl.col("Place").is_in(list(EXCLUDED_PLACES)).fill_null(False)
+    )
     after_place_rows = after_place.height
 
     has_attempt_detail = after_place.filter(
@@ -296,6 +302,8 @@ def transform_raw_frame(df: pl.DataFrame) -> tuple[pl.DataFrame, pl.DataFrame, d
     summary = {
         "raw_rows": raw_rows,
         "raw_sbd_rows": raw_sbd_rows,
+        "dropped_untested_rows": dropped_untested_rows,
+        "raw_sbd_tested_rows": raw_sbd_tested_rows,
         "excluded_place_counts": excluded_place_counts,
         "after_place_rows": after_place_rows,
         "dropped_missing_attempts": dropped_missing_attempts,
