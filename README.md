@@ -65,6 +65,7 @@ Individual targets:
 - `make monotonic` — regenerate the strength priors, fit and calibrate both constrained LightGBM variants, and write the evaluation and model bundle
 - `make structural` — regenerate the strength priors and backtest the latent-capacity model with and without attempt updates
 - `make attempt-context` — after `make monotonic`, compare earlier-attempt and completed-lift features on the same splits and load sweep
+- `make attempt-calibration` — after `make attempt-context`, compare pooled and per-slot calibration with the saved booster
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
@@ -86,7 +87,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Backtest the structural latent-capacity model on the same attempt protocol ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison))
   - [x] Backtest earlier-attempt and completed-lift context ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#earlier-attempts-and-completed-lifts))
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
-  - [ ] Check calibration separately by lift and attempt slot before the planner replay
+  - [x] Check calibration separately by lift and attempt slot before the planner replay ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt))
   - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`

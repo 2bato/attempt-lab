@@ -202,3 +202,17 @@ Keep all added features fixed during a load sweep. Compare against the same stre
 prior, tree settings, and calibration procedure. The richer context improved held-out
 ranking, and pooled calibration left a larger error on third deadlifts. Report performance
 by lift and attempt number when comparing future calibrators. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#earlier-attempts-and-completed-lifts)
+
+## ADR-016 Use Pooled Calibration for the General Planner
+
+**Status** — Selected on late-2024 log loss for the completed-lifts booster.
+
+Compare one pooled isotonic map with separate maps for each lift and attempt number.
+Use the same booster scores for both. Fit on early 2024 and select by overall log loss
+on late 2024. A pooled map supplies probabilities for any slot without both outcomes
+in the calibration fit. Both methods preserve load ordering within a fixed slot.
+
+Pooled calibration won the general selection criterion. Per-slot calibration cut the
+third-deadlift calibration error in late 2024 and again in 2025–2026. Keep that result
+available for the podium benchmark, where third deadlifts are the target cohort.
+[Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt)

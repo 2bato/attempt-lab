@@ -139,3 +139,35 @@ fit the two extensions. The latter writes `attempt_context_evaluation.json` and
 `attempt_context_models.json` to `data/processed/`. The report includes the reference
 artifact hash, the validation selection, and calibrated metrics for each lift and slot.
 The repeated run reproduced all candidate metrics and the model bundle byte-for-byte.
+
+## Calibration by lift and attempt
+
+Hold the completed-lifts booster fixed and compare one pooled isotonic map with nine
+maps, one per lift and attempt number. A slot requires both outcomes to fit its own
+map. The pooled map supplies probabilities for the other slots. Calibration is
+non-decreasing in the raw score within each slot. [ADR-016](../decisions.md#adr-016-use-pooled-calibration-for-the-general-planner)
+
+Fit on 491,184 attempts from January through June 2024. Compare on 432,000 attempts
+from July through December. Select by overall log loss with pooled calibration as
+the tie-break, then refit both methods on all 923,184 attempts from 2024 for the test
+comparison. The selected model artifact uses the pooled fit. The earlier booster
+comparison also used 2024 to select its feature set.
+
+| Metric | Pooled | Per slot |
+| --- | ---: | ---: |
+| Late-2024 overall log loss | 0.43402 | 0.43428 |
+| Late-2024 third-deadlift ECE (pp) | 1.470 | 0.928 |
+| 2025–2026 overall log loss | 0.43762 | 0.43759 |
+| 2025–2026 overall ECE (pp) | 0.246 | 0.262 |
+| 2025–2026 third-deadlift ECE (pp) | 1.746 | 0.787 |
+| 2025–2026 increasing load steps | 0 | 0 |
+
+Pooled calibration stays the default under the selection rule. The two test log-loss
+scores were close. The per-slot map's lower calibration error on third deadlifts
+appeared in both chronological comparisons, giving the podium benchmark a targeted
+calibration candidate. Both methods passed all 171,106 adjacent test load comparisons.
+
+Run `make attempt-calibration` after `make attempt-context`. It writes
+`attempt_calibration_evaluation.json` and `attempt_calibrated_model.json` to
+`data/processed/`. The report records the source model hash, the fit and selection dates,
+and metrics by slot. A rerun reproduced both artifacts byte-for-byte.
