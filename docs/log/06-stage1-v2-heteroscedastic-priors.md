@@ -293,3 +293,81 @@ The curve disagreement describes sensitivity at candidate weights.
 
 Run `make model-alternatives` after `make smooth-response`. It writes
 `model_alternatives_models.json` and `model_alternatives_evaluation.json`.
+
+## Separate training-weight and blend experiments
+
+Use the saved strength-relative booster as the common reference. Run each
+comparison independently on the same history-eligible cohort. Both refits use
+the same features, 988-tree settings, and training dates as the reference.
+Normalize training weights to mean one. Calibrate each model on the unweighted
+2024 cohort.
+
+- **Small jumps.** Assign 2× relative weight to a third deadlift with an increase
+  greater than zero and up to 2.5% and a known previous result. Leave other
+  attempts at equal relative weight. Report small-jump scores and calibration
+  after makes and misses separately.
+- **Recency.** Give training attempts exponential decay with a five-year
+  half-life measured backward from the end of 2023. Compare the same fitted
+  models in July–December 2024, 2025, and 2026.
+- **Blend.** Average the existing reference and shared-readiness probabilities
+  with fixed weights of 0.5. Fit no new booster. Each member uses its own
+  unweighted pooled calibration map. For the July–December 2024 check, fit the
+  Stage 2 maps on January–June. Average raw probabilities to compare before
+  Stage 2 calibration.
+
+Report each fit and its fixed-state load checks separately. Stage 1 priors use
+the existing 2024 scale calibration. The 2025–2026 comparison uses the already
+examined benchmark.
+
+### Small-jump training weights
+
+The 2× weighting reduced pooled small-jump log loss from 0.67834 to 0.67592
+on the 14,144 observed test attempts in that group. The pooled whole-cohort
+log loss moved from 0.417102 to 0.417081. The 2024 raw comparison moved from
+0.417307 to 0.417273.
+
+| 2025–2026 small third-deadlift jump | Equal weights | 2× target weight |
+| --- | ---: | ---: |
+| After-make signed bias (pp) | +6.45 | +5.52 |
+| After-miss signed bias (pp) | −6.68 | −5.91 |
+| After-make log loss | 0.68025 | 0.67744 |
+| After-miss log loss | 0.66417 | 0.66469 |
+
+Absolute bias fell in both previous-result groups in late 2024 and in both
+test years. The test improvement in small-jump log loss came from the
+after-make group. Keep the weighted model as a candidate for fresh small-jump
+validation.
+
+### Recency training weights
+
+| Pooled log loss | Equal weights | Five-year half-life |
+| --- | ---: | ---: |
+| Late 2024 | 0.413606 | 0.413661 |
+| 2025 | 0.414741 | 0.414593 |
+| 2026 | 0.419890 | 0.419784 |
+| 2025–2026 | 0.417102 | 0.416973 |
+
+Raw full-year 2024 log loss improved from 0.417307 to 0.417227. With the
+early-2024 calibration map, pooled late-2024 log loss rose slightly. The
+weighted fit improved both test years. Its effective sample size was
+2.08 million from 2.34 million training rows. Small-jump log loss rose from
+0.67834 to 0.67887, while after-miss underprediction fell from 6.68 to
+6.28 percentage points.
+
+### Fixed reference/readiness blend
+
+The equal blend reduced pooled test log loss from 0.417102 to 0.416857.
+Both raw and calibrated log loss improved in late 2024, 2025, and 2026.
+Small-jump pooled log loss fell from 0.67834 to 0.67785. After a make, signed
+bias fell from +6.45 to +6.31 percentage points. After a miss, bias moved
+from −6.68 to −6.86 points and log loss rose from 0.66417 to 0.66464.
+Compare the gain on fresh meets before adopting the two-model inference cost.
+
+All three experiments passed the 171,256 test standard-load comparisons before and
+after calibration. Retain the common reference. The blend had the lowest overall
+log loss on the reused test window, and targeted weighting had the lowest
+small-jump log loss and the smallest absolute bias in both previous-result groups.
+
+Run `make attempt-small-jump`, `make attempt-recency`, and `make attempt-blend`
+independently. Each writes its own `training_*_evaluation.json` and
+`training_*_models.json`, with the source artifact and experiment settings recorded.
