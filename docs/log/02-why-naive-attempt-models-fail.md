@@ -27,12 +27,16 @@ from January 3, 2025 through November 22, 2026.
 
 ## Performance when the load changes
 
-The shared sweep picks up to 2,000 states per lift and attempt number in each split. For
-each state, it rounds the recorded weight to the nearest 2.5 kg and sweeps up to 15 kg on
-either side. The grid keeps loads at or above 2.5 kg and, for follow-up attempts, allows a
-repeat after a miss and requires a minimum 2.5 kg increase after a make. Follow-up attempts
-with an unknown previous outcome or load are omitted from the sweep. For every candidate,
-we recalculate both jump features against the fixed previous weight.
+The planner will compare several possible loads in the same state, so we need a direct
+test of how a model responds when only the candidate load changes. We used a fixed 2.5 kg
+grid to give later models the same comparison without estimating record eligibility.
+
+The sweep picks up to 2,000 states per lift and attempt number in each split. For each
+state, it rounds the recorded weight to the nearest 2.5 kg and sweeps up to 15 kg on either
+side. All candidates are at least 2.5 kg. After a miss, they are at least as heavy as the
+previous load. After a make, they are at least 2.5 kg heavier. Follow-up attempts with an
+unknown previous outcome or load are omitted from the sweep. For every candidate, we
+recalculate both jump features against the fixed previous weight.
 
 | Split | States with an increase | Adjacent 2.5 kg steps with an increase | Largest increase |
 | --- | ---: | ---: | ---: |
@@ -47,6 +51,14 @@ groups, with fewer eligible load steps in some groups because of the jump rules.
 An optimizer using these probabilities can favor extra weight because the model says it
 will improve the chance of a make. The sweep diagnoses the fitted response. Estimating the
 effect on actual make rates would require outcomes at loads the lifters did not choose.
+
+### Record chip plates
+
+Training and observed-attempt scoring kept the original loads. In the test split, 2,322
+attempts increased the previous successful load by more than zero and less than 2.5 kg.
+That count measures the recorded change in load. Identifying actual record attempts
+requires the applicable record and evidence of eligibility. The planner needs those inputs
+to add record-chip candidates. [ADR-006](../decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
 
 ## Reproduction
 

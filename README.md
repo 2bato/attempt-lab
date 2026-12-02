@@ -74,4 +74,5 @@ LightGBM baseline. The modeling extra is installed by `make baseline`.
   - [ ] Backtest the longitudinal strength prior
   - [ ] Fit and calibrate monotonic attempt-make models
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
+  - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`

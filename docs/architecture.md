@@ -2,7 +2,7 @@
 
 ## Problem Statement
 
-Given a lifter's historical competition record prior to meet day and their live attempt outcomes during a meet, choose attempt weights $w_1, w_2, w_3 \in 2.5\,\mathbb{Z}_{>0}$ for Squat, Bench, and Deadlift to optimize a meet objective (expected total with bomb-out penalty, qualifying-total probability, or podium/win probability).
+Given a lifter's historical competition record and live attempt outcomes, choose three weights for each of Squat, Bench, and Deadlift to optimize the meet objective (expected total with bomb-out penalty, qualifying-total probability, or podium/win probability). The meet rules and live state determine which weights are allowed at each attempt.
 
 ## Data Layer
 
@@ -38,10 +38,10 @@ Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet st
 - **Solution:** Compare and combine:
   1. **Structural Bayesian Latent-Capacity Model:** Meet-day capacity $C_{\ell} \sim \mathcal{N}(\hat{\mu}_{\ell} + \delta_{\text{day}}, \hat{\sigma}_{\ell}^2)$ with execution noise $\varepsilon_k$, updated via 1D quadrature after each observed attempt.
   2. **Monotonic GBDT:** `LightGBM` with strict negative monotonicity constraints on absolute and relative load, post-hoc calibrated on the 2024 validation split.
-- **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and strict monotonicity verification.
+- **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and monotonicity verification on a fixed sweep of standard loads. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine
-- **Single-lifter DP:** Because legal increments are 2.5 kg steps over a 3-attempt horizon, exact backward induction computes the optimal policy in under 1 ms for:
+- **Single-lifter DP.** Exact backward induction over the available loads at each of three attempts optimizes either of these objectives, with a solve-time target under 1 ms. The candidate set includes standard loads and any off-grid loads the lifter is eligible to take for a record. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
   - Expected total minus bomb-out penalty $\lambda \cdot \mathbb{1}[\text{Total} = 0]$ (sweeping $\lambda$ yields the risk-reward Pareto frontier).
   - Qualifying total probability $\mathbb{1}[\text{Total} \ge T_{\text{QT}}]$.
 - **Multi-lifter solver:** Monte Carlo podium simulation and best-response / Nash-style 3rd-deadlift selection accounting for live subtotals and bodyweight tiebreakers.

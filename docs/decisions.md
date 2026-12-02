@@ -2,6 +2,10 @@
 
 Lightweight Architecture Decision Records (ADRs) capturing key modeling and engineering choices as the project evolves.
 
+Use the milestone checklist to track delivery and this log to record why modeling and
+engineering choices were made. Record the evidence, limitations, and reproduction steps
+for each experiment in its lab log. [Milestone checklist](../README.md#milestones)
+
 ---
 
 ## ADR-001: Restrict v1 Scope to `Equipment == "Raw"`, `Event == "SBD"`, and `Tested == "Yes"`
@@ -33,3 +37,29 @@ Lightweight Architecture Decision Records (ADRs) capturing key modeling and engi
 - **Context:** The OpenPowerlifting CSV contains ~3.5M+ rows and sparse columns (`Squat4Kg`, etc.) that cause schema mis-inference if not typed explicitly. Later stages will use `lightgbm` and `onnx` exports.
 - **Decision:** Pin Python 3.12 via `uv`, use Polars with explicit `Float64` overrides for ETL into partitioned/columnar Parquet, and use DuckDB/Polars for fast analytical audits.
 - **Consequences:** Fast (<10s) local ETL and clean wheel compatibility for downstream ML/ONNX tooling.
+
+## ADR-006 Standard Load Sweeps and Record Attempts
+
+**Status** — Evaluation protocol in use. Planner support is tracked in Milestone 3.
+
+**Why sweep.** The planner compares multiple loads in the same attempt state. Scores on
+recorded attempts measure predictions at the weights lifters chose. Sweeping loads around
+each recorded choice tests whether increasing the weight can raise the model's estimated
+make probability while the previous attempt stays fixed.
+
+**Why 2.5 kg.** A fixed grid of standard IPF loads gives successive models the same test
+without assuming which lifters could take a record attempt. Protocol v1 applies its grid
+only to candidate weights. Training and observed-attempt evaluation use recorded loads at
+their original precision, so fractional attempts remain in both cohorts. The reported
+violation rates describe the standard grid. [Lab Log 02](log/02-why-naive-attempt-models-fail.md)
+
+**Planner requirement.** Generate candidates from the meet's rules and live state. For
+IPF record attempts, check the lifter's eligibility and the current applicable record
+before adding off-grid loads that clear the record by at least 0.5 kg. Fractional loads
+can change the best feasible choice for a total or placing. In a replay, record eligibility
+requires meet and record evidence. Mark that coverage as unknown when the evidence is
+unavailable and report the choices evaluated under standard loading rules. [IPF Technical Rulebook, p. 33](https://www.powerlifting.sport/fileadmin/ipf/data/rules/technical-rules/english/2026_IPF_Technical_Rulebook__effective_01_March_2026__v3.pdf#page=33)
+
+Before offering record loads, check the model's response at those increments and test
+candidate generation with eligible, ineligible, and unknown record situations. The solver
+should use the same candidate rules in live planning and replay.
