@@ -170,6 +170,23 @@ def _choice_audit(
     }
 
 
+def attach_readiness_context(attempts: pl.LazyFrame, *, processed_dir: Path) -> pl.LazyFrame:
+    """Reconstruct the readiness model's history-eligible attempt states."""
+    prior = (
+        pl.scan_parquet(processed_dir / PRIOR_FILENAME)
+        .filter(pl.col("gap_days") > 0)
+        .select(*ATTEMPT_KEYS, pl.col("prior_mean_kg").alias("last_best_kg"))
+    )
+    observed = eligible_attempts(attempts).join(prior, on=ATTEMPT_KEYS, how="inner", validate="m:1")
+    expected = historical_attempt_residuals(observed, include_meet_entry_id=True)
+    readiness = meet_readiness_features(attempts, expected).collect().lazy()
+    return (
+        attach_s1v2_context(attempts, processed_dir=processed_dir)
+        .filter(HAS_HISTORY)
+        .join(readiness, on=ATTEMPT_ID, how="left", validate="1:1", maintain_order="left")
+    )
+
+
 def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
     import lightgbm as lgb
 
@@ -202,21 +219,7 @@ def run_backtest(processed_dir: Path, output_dir: Path) -> dict:
     names = reference.booster.feature_name()
     state_features = [name for name in names if name not in LOAD_FEATURES]
     print("Building chronological difficulty baselines and meet readiness ...", flush=True)
-    prior = (
-        pl.scan_parquet(processed_dir / PRIOR_FILENAME)
-        .filter(pl.col("gap_days") > 0)
-        .select(*ATTEMPT_KEYS, pl.col("prior_mean_kg").alias("last_best_kg"))
-    )
-    observed = eligible_attempts(attempts).join(prior, on=ATTEMPT_KEYS, how="inner", validate="m:1")
-    expected = historical_attempt_residuals(observed, include_meet_entry_id=True)
-    readiness = meet_readiness_features(attempts, expected).collect().lazy()
-    returning = (
-        attach_s1v2_context(attempts, processed_dir=processed_dir)
-        .filter(HAS_HISTORY)
-        .join(readiness, on=ATTEMPT_ID, how="left", validate="1:1", maintain_order="left")
-        .collect()
-        .lazy()
-    )
+    returning = attach_readiness_context(attempts, processed_dir=processed_dir).collect().lazy()
     eligible = eligible_attempts(returning)
     train = eligible.filter(pl.col("split") == "train").collect()
     frames = {

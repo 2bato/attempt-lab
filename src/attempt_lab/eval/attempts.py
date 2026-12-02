@@ -122,6 +122,11 @@ def _score_sweeps(states: pl.DataFrame, predict_make: PredictMake) -> dict:
         if candidates.is_empty()
         else _predict(candidates.drop("sweep_id"), predict_make)
     )
+    return score_load_sweep(candidates, probabilities)
+
+
+def score_load_sweep(candidates: pl.DataFrame, probabilities: NDArray[np.float64]) -> dict:
+    """Summarize a shared candidate grid with precomputed probabilities."""
     sweeps = (
         candidates.with_columns(pl.Series("probability", probabilities))
         .with_columns(pl.col("probability").diff().over("sweep_id").alias("_increase"))
