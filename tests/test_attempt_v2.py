@@ -86,6 +86,35 @@ def test_federation_vocab_and_sex_encoding() -> None:
     assert out["federation_code"].to_list() == [2, 1, 0, 0]
 
 
+def test_strength_relative_attempt_features_separate_state_from_candidate_load() -> None:
+    frame = pl.DataFrame(
+        {
+            "weight_kg": [220.0, 225.0, 210.0, 200.0],
+            "strength_mean_kg": [210.0] * 4,
+            "strength_sd_kg": [10.0] * 4,
+            "prev_weight_kg": [215.0, 215.0, None, float("inf")],
+            "opener_weight_kg": [195.0, 195.0, None, 0.0],
+        }
+    )
+    features = attempt_features(
+        frame,
+        [
+            "prev_weight_over_prior",
+            "prev_load_z",
+            "opener_weight_over_prior",
+            "opener_load_z",
+            "jump_over_prior_sd",
+        ],
+    )
+    assert features["prev_weight_over_prior"].head(2).to_list() == pytest.approx([215 / 210] * 2)
+    assert features["opener_weight_over_prior"].head(2).to_list() == pytest.approx([195 / 210] * 2)
+    assert features["prev_load_z"].to_list() == [0.5, 0.5, None, None]
+    assert features["opener_load_z"].to_list() == [-1.5, -1.5, None, None]
+    assert features["jump_over_prior_sd"].to_list() == [0.5, 1.0, None, None]
+    assert features.tail(2).null_count().row(0) == (2, 2, 2, 2, 2)
+    assert ALL_MONOTONE_CONSTRAINTS["jump_over_prior_sd"] == -1
+
+
 def test_partitioned_model_round_trip_and_monotonicity() -> None:
     """PartitionedMonotonicModel fits, serializes cleanly, and stays non-increasing in load."""
     rng = np.random.default_rng(7)

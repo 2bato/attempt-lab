@@ -33,6 +33,7 @@ DYNAMIC_LOAD_CONSTRAINTS = {
     "weight_over_opener": -1,
     "weight_over_typical_best": -1,
     "weight_over_career_pr": -1,
+    "jump_over_prior_sd": -1,
 }
 ALL_MONOTONE_CONSTRAINTS = FEATURE_CONSTRAINTS | DYNAMIC_LOAD_CONSTRAINTS
 SEX_VALUES = ("F", "M", "Mx")
@@ -89,12 +90,14 @@ def attempt_features(
     ]
     if "lift" in requested:
         derived.append(pl.col("lift").cast(pl.Enum(LIFTS)).to_physical())
-    if "jump_kg" in requested or "jump_pct" in requested:
+    if requested.intersection(("jump_kg", "jump_pct", "jump_over_prior_sd")):
         prev = pl.col("prev_weight_kg")
         valid_prev = prev.is_finite() & (prev > 0)
         jump_kg = pl.when(valid_prev).then(weight - prev).otherwise(None).cast(pl.Float64)
         if "jump_kg" in requested:
             derived.append(jump_kg.alias("jump_kg"))
+        if "jump_over_prior_sd" in requested:
+            derived.append((jump_kg / sd).alias("jump_over_prior_sd"))
         if "jump_pct" in requested:
             derived.append(
                 pl.when(valid_prev)
@@ -103,6 +106,15 @@ def attempt_features(
                 .cast(pl.Float64)
                 .alias("jump_pct")
             )
+    for prefix in ("prev", "opener"):
+        prior_weight = pl.col(f"{prefix}_weight_kg")
+        known = prior_weight.is_finite() & (prior_weight > 0)
+        relative_name = f"{prefix}_weight_over_prior"
+        z_name = f"{prefix}_load_z"
+        if relative_name in requested:
+            derived.append(pl.when(known).then(prior_weight / mean).alias(relative_name))
+        if z_name in requested:
+            derived.append(pl.when(known).then((prior_weight - mean) / sd).alias(z_name))
     if "weight_over_opener" in requested:
         opener = pl.col("opener_weight_kg")
         derived.append(
@@ -455,9 +467,7 @@ class PartitionedMonotonicModel:
             features = attempt_features(
                 subframe, booster.feature_name(), self.federation_vocab
             ).to_numpy()
-            predictions[mask] = booster.predict(
-                features, num_threads=PARAMETERS["num_threads"]
-            )
+            predictions[mask] = booster.predict(features, num_threads=PARAMETERS["num_threads"])
             covered |= mask
         if not covered.all():
             raise ValueError("Missing partitioned booster for one or more rows in frame")
