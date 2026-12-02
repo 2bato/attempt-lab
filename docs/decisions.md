@@ -28,12 +28,12 @@ for each experiment in its lab log. [Milestone checklist](../README.md#milestone
 
 Deduplication chooses the physical performance from available attempts and totals. One lifter can meet eligibility for several divisions at the same age. For example, IPF Junior covers the calendar years a lifter turns 19 through 23 and Open eligibility starts in the year they turn 19. [IPF Technical Rulebook, p. 5](https://www.powerlifting.sport/fileadmin/ipf/data/rules/technical-rules/english/2026_IPF_Technical_Rulebook__effective_01_March_2026__v3.pdf#page=5)
 
-Age and division are absent from the current prediction features. OpenPowerlifting records age separately and describes `Division` as federation-specific text. Before adding age, reconcile age metadata independently of the row chosen for attempt results. In the guest-inclusive snapshot, 89 of 47,714 duplicate groups have conflicting non-null ages. Assess age-related prediction error without treating Open entry as evidence of elite Junior ability. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
+OpenPowerlifting records age separately and describes `Division` as federation-specific text. Reconcile age metadata independently of the row chosen for attempt results. In the guest-inclusive snapshot, 89 of 47,714 duplicate groups have conflicting non-null ages. Assess age-related prediction error without treating Open entry as evidence of elite Junior ability. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
 
-The selected division label and those age conflicts have no direct effect on the current
-model inputs, predictions, or weigh-in policy selection. For a Junior age cohort in an
-IPF analysis, use the calendar years the lifter turns 19 through 23, regardless of their
-entered division. [Lab Log 03](log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction)
+The weigh-in experiment used neither the selected division label nor age. For a Junior
+age cohort in an IPF analysis, use the calendar years the lifter turns 19 through 23,
+regardless of their entered division. The later cold-start experiment uses reconciled
+numeric age only. [Lab Log 03](log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction) · [ADR-010](#adr-010-use-reported-age-for-cold-start-strength)
 
 ## ADR-004: Strict Chronological Splits (`<=2023` / `2024` / `>=2025`)
 - **Status:** Accepted (Milestone 1)
@@ -119,3 +119,19 @@ belong in the strength and make-probability cohorts. Deduplicate them with other
 for the same performance and retain the recorded place code. Treat a guest designation
 as a successful total for bomb-out metrics when the total field is missing. A future
 podium replay needs the actual placing eligibility for its division. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
+
+## ADR-010 Use Reported Age for Cold-Start Strength
+
+**Status** — Selected on 2024 cold-start error and evaluated on later meets.
+
+Build an age-conditioned estimate for lifts without a prior best. Take the unique valid
+reported age across a physical performance's retained rows and treat conflicting values
+as missing. Keep approximate half-year ages as numeric midpoints and use the same
+continuous weighting for exact and approximate ages. [OpenPowerlifting data dictionary](https://gitlab.com/openpowerlifting/opl-data/blob/main/docs/data-readme.md)
+
+Use a Gaussian age bandwidth of five years within sex and lift. Require a total weight
+of at least 30 from earlier training observations. This smooths adjacent recorded ages
+and keeps the existing population estimate available when age is missing or sparsely
+supported. Compare the means on the same validation lifts with the same interval widths.
+Report age-specific error and coverage before changing how the model handles uncertainty
+or returning lifters. [Lab Log 03](log/03-longitudinal-strength-priors.md#age-and-the-cold-start-prior)

@@ -1,7 +1,7 @@
 # 03 — Longitudinal Strength Priors
 
 The original backtest and first weigh-in comparison use the guest-excluding cohort
-through commit `4c3e520`. The latest comparison uses the rebuilt cohort with guests.
+through commit `4c3e520`. The later comparisons use the rebuilt cohort with guests.
 [ADR-009](../decisions.md#adr-009-include-guests-in-performance-data)
 
 For test lifters returning after more than a year, allowing uncertainty to grow with the
@@ -135,14 +135,51 @@ weigh-ins use the original prior. The table includes subsets of the pooled test 
 | Lighter after more than 365 days | 24,817 | 12.32 | 12.66 | 12.32 |
 | Heavier after more than 365 days | 44,846 | 15.41 | 13.12 | 12.90 |
 
-Age, age class, entered division, and weight class are absent from the model inputs and
-the policy selection. The adjustment uses measured bodyweight. A performance listed
-under both Junior and Open contributes one outcome per lift. A different division label
-or conflicting age in that group has no direct effect on the prediction. [Deduplication decision](../decisions.md#adr-003-deduplicate-multi-division-entries-to-physical-performances)
+The weigh-in comparison used measured bodyweight and lift history. It excluded age, age
+class, entered division, and weight class. A performance listed under both Junior and
+Open contributes one outcome per lift. [Deduplication decision](../decisions.md#adr-003-deduplicate-multi-division-entries-to-physical-performances)
 
-`make strength` emits protocol v3 with selection metadata and a long-layoff breakdown.
-The prior table adds `directional_mean_kg`. All candidate estimates in that table use only
+Protocol v3 added selection metadata and a long-layoff breakdown to `make strength`.
+The prior table added `directional_mean_kg`. All candidate estimates in that table use only
 earlier training data for fitting. The 2024-selected policy is scored in the test report.
 The guest-inclusive meet Parquet had SHA-256
 `c4281e931d89e2920fd8f88e75a7f7854b9eb22068f95ac8a3632a93f75528bb`. A repeat run produced
 byte-identical results. The previous guest-excluding cohort led to the same policy choices.
+
+## Age and the cold-start prior
+
+The population prior uses sex and lift when the lifter has no prior competition best
+for that lift. The age variant uses the same groups and weights earlier first bests
+by how close their reported ages are to the lifter's age. The Gaussian bandwidth is
+five years. Missing ages and total weight below 30 fall back to the population prior.
+The age estimate uses past training dates only and freezes the pooled data after 2023.
+Both variants use the same standard deviation. [ADR-010](../decisions.md#adr-010-use-reported-age-for-cold-start-strength)
+
+The guest-inclusive snapshot has 673,126 of 757,018 meets with usable reported ages
+after reconciling duplicate rows. Of those, 385,169 are approximate half-year ages.
+The groups below use numeric age, including half-year values. A lifter enters the
+19 to under 24 row based on recorded age regardless of whether they entered Junior or Open.
+
+On the same 105,247 cold-start validation bests, age lowered MAE from 25.58 to 24.18 kg.
+That selected the age variant before scoring 2025–2026.
+
+| 2025–2026 cold-start cohort | Scored bests | Population MAE (kg) | Age MAE (kg) | 80% interval coverage, population → age |
+| --- | ---: | ---: | ---: | ---: |
+| All cold starts | 171,985 | 26.55 | 24.98 | 79.5% → 82.2% |
+| Under 19 | 35,391 | 30.31 | 27.73 | 75.4% → 79.6% |
+| 19 to under 24 | 42,052 | 25.02 | 24.49 | 83.1% → 84.0% |
+| 24 to under 40 | 55,781 | 25.41 | 23.87 | 80.2% → 82.8% |
+| 40 to under 50 | 10,274 | 22.82 | 22.80 | 82.2% → 82.5% |
+| 50 and older | 7,240 | 31.43 | 21.77 | 68.5% → 86.6% |
+| Missing age | 21,247 | 26.47 | 26.47 | 80.0% → 80.0% |
+
+The largest gain came from lifters aged 50 and older. With the original widths, their
+intervals covered 86.6% of results at a nominal 80%. Combining the selected cold-start and
+weigh-in models lowered test MAE across all observed bests from 14.85 to 14.36 kg. The next
+experiment will test age and time away for returning lifters.
+
+Run `make etl` and `make strength` for protocol v4. The meet Parquet includes `age_at_meet`
+and has SHA-256 `486239c6dce83467ef27d6498a3297a007462d078baec713a3e8915b110af372`.
+The prior table includes `cold_start_age_mean_kg`. The report records the validation
+choice, held-out age breakdown, and results for the combined model. A repeat produced
+byte-identical report and prior files.
