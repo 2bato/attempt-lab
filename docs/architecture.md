@@ -30,6 +30,7 @@ No random row splits or lifter-grouped random splits are permitted, because tale
 ### Stage 1: Longitudinal Latent Strength Prior
 Estimates pre-meet strength $(\mu_{\ell}, \sigma_{\ell})$ for each lift using strictly earlier results.
 - **Implemented baseline.** Predict the best successful load in the next meet. Compare the same estimate with fixed and gap-dependent uncertainty. Use the prior population for a lift with no earlier make. [Lab Log 03](log/03-longitudinal-strength-priors.md)
+- **Weigh-in variant.** Compare the current weigh-in with the one paired to the previous best and use a fitted per-lift adjustment to the estimate. Use the baseline estimate when either weight is unknown or the change is outside the fitted range. [ADR-008](decisions.md#adr-008-use-weigh-in-changes-as-optional-strength-context)
 - **Planned model.** Improve the estimate using pre-meet context and earlier trajectories. Model what makes and misses reveal about latent capacity. Evaluate probabilistic predictions with NLL, CRPS, and empirical coverage.
 
 ### Stage 2: Calibrated, Strictly Monotonic Attempt-Make Model

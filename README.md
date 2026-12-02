@@ -74,6 +74,8 @@ LightGBM baseline. The modeling extra is installed by `make baseline`.
 - [ ] **Milestone 2 — Stage 1 & 2 Models:** Longitudinal strength prior + calibrated monotonic attempt-make models with strict temporal backtests
   - [x] Freeze attempt evaluation and measure where the unconstrained baseline fails ([Lab Log 02](docs/log/02-why-naive-attempt-models-fail.md))
   - [x] Backtest fixed and gap-aware longitudinal priors ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md))
+  - [x] Backtest the effect of weigh-in changes ([Lab Log 03 follow-up](docs/log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes))
+  - [ ] Test separate adjustments for lighter and heavier weigh-ins
   - [ ] Improve the strength estimate for newcomers and rapidly progressing lifters
   - [ ] Fit and calibrate monotonic attempt-make models
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets

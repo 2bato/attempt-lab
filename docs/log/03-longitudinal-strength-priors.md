@@ -68,3 +68,38 @@ Run `make strength` after `make etl`. It writes `strength_prior_evaluation.json`
 This run used the snapshot from [Lab Log 01](01-openpowerlifting-data-audit.md). Its meet
 Parquet had SHA-256 `f6c5953f9e4121159682519ac020f479d7da61fb2f8af022f15cefae7f92ee28`.
 Repeating the run in the same environment produced a byte-identical report and prior table.
+
+## Follow-up on weigh-in changes
+
+The bodyweight-aware variant starts with the last best and scales it by
+`(current weigh-in / weigh-in at the last best) ** exponent`. For each lift, we pool pairs
+from the same lifter and regress log changes in best on log changes in bodyweight. On
+the held-out splits, these exponents were 0.657 for squat,
+0.651 for bench, and 0.430 for deadlift. The scaling is anchored at the last best when
+bodyweight is unchanged. It models a predictive association across meets, where training,
+age, and time away may also affect strength. [ADR-008](../decisions.md#adr-008-use-weigh-in-changes-as-optional-strength-context)
+
+The fits use earlier training dates and stop updating after 2023. The same bodyweight
+ratio range, 0.80–1.25, limits fitting and use of the adjustment to avoid extrapolating
+large changes. A missing weigh-in, missing previous best, or out-of-range ratio falls
+back to the original estimate. Both variants use the gap-aware standard deviation.
+
+| Cohort | Scored bests | MAE without adjustment (kg) | MAE with adjustment (kg) |
+| --- | ---: | ---: | ---: |
+| 2024 validation | 303,472 | 15.83 | 15.37 |
+| 2025–2026 test | 544,088 | 15.47 | 15.05 |
+| Test, weighed in at least 2.5% lighter within the fitted range | 45,550 | 10.60 | 11.26 |
+| Test, weighed in at least 2.5% heavier within the fitted range | 87,739 | 13.74 | 10.96 |
+| Test, within 2.5% of prior weigh-in | 235,593 | 8.52 | 8.47 |
+
+In December 2025, Qiming Fan weighed in at 82.40 kg after a previous meet at 90.99 kg.
+The adjustment lowered the deadlift estimate from 270.0 to 258.7 kg. The observed best
+was 295.0 kg. Test coverage of the nominal 80% intervals rose from 86.1% to 87.3% with
+the same interval widths. The overall gain in point accuracy came predominantly from
+heavier weigh-ins. Testing separate adjustments for lighter and heavier weigh-ins is
+the next step before choosing which prior to use in the attempt model.
+
+`make strength` produces protocol v2 of `strength_prior_evaluation.json`, including the
+frozen exponents and bodyweight cohorts. The Parquet adds `bodyweight_ratio` and
+`bodyweight_mean_kg` alongside the original prior columns. The repeat run produced
+byte-identical outputs.

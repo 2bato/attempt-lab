@@ -79,3 +79,18 @@ same mean. This isolates the effect of the layoff before changing the strength e
 During training, fit the pooled statistics through the day before each meet. Freeze them
 after training while updating personal history as new prior meets become available.
 [Lab Log 03](log/03-longitudinal-strength-priors.md)
+
+## ADR-008 Use Weigh-in Changes as Optional Strength Context
+
+**Status** — Backtested for Stage 1. Both estimates are available for Stage 2 comparisons.
+
+Use the bodyweight recorded with the previous best so the adjustment starts from the
+weight at which the lifter actually performed that lift. Fit a separate relationship for
+each lift from within-lifter changes on earlier training dates. The current weigh-in is
+available before any attempt and can condition a meet-day prediction. Before weigh-in,
+the planner can use the baseline or accept a planned weigh-in as a scenario input. The
+benchmark uses the actual recorded weigh-ins.
+
+Evaluate the adjustment at the same uncertainty as the gap-aware prior to isolate its
+effect on the mean. Keep the unadjusted estimate available because the shared adjustment
+worsened predictions for lighter weigh-ins on both held-out splits. [Lab Log 03 follow-up](log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes)
