@@ -101,3 +101,41 @@ and artifact hashes, fitted parameters, and all three evaluation modes. A repeat
 produced byte-identical outputs. As an independent check, doubling the quadrature order
 to 128 on the 189,106 test sweep candidates changed raw probabilities by at most 0.017
 percentage points.
+
+## Earlier attempts and completed lifts
+
+Within each lift, the reference booster sees the immediately preceding attempt. We compared it with two
+extensions from the model backlog. The same-lift variant also sees the opener on thirds
+and counts all earlier makes on the current lift. The completed-lifts variant adds the
+best successful squat and bench relative to their pre-meet priors and the number of makes.
+Squat results enter only on bench and deadlift. Bench results enter only on deadlift.
+A completed lift with three misses has a zero make count and an unknown successful best.
+[ADR-015](../decisions.md#adr-015-use-earlier-results-as-meet-day-context)
+
+Both extensions use the same training attempts through 2023, strength prior, LightGBM
+settings, and pooled 2024 isotonic calibration as the reference. The new inputs stay
+fixed during candidate-weight sweeps. Model selection uses raw 2024 log loss, before
+calibration. The completed-lifts model won that comparison.
+
+| Model | Raw 2024 log loss | Calibrated test log loss | Test ROC AUC | Test ECE (pp) | Increasing steps |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Reference | 0.44268 | 0.44254 | 0.76044 | 0.248 | 0 |
+| Same-lift history | 0.44243 | 0.44232 | 0.76073 | 0.247 | 0 |
+| Same-lift history and completed lifts | 0.43778 | 0.43762 | 0.76789 | 0.246 | 0 |
+
+| Third attempt | Reference test AUC | Same-lift test AUC | Completed-lifts test AUC |
+| --- | ---: | ---: | ---: |
+| Squat | 0.57467 | 0.58179 | 0.58109 |
+| Bench | 0.58903 | 0.59090 | 0.60892 |
+| Deadlift | 0.65483 | 0.65542 | 0.67947 |
+
+Completed-lift context accounted for most of the gain. Third-deadlift ranking improved,
+while its calibration error rose from 1.70 to 1.75 percentage points. That subgroup is
+the main target for comparing slot-specific calibration. Both variants passed all
+171,106 adjacent test load comparisons before and after calibration.
+
+Run `make monotonic` to generate the reference once, then `make attempt-context` to
+fit the two extensions. The latter writes `attempt_context_evaluation.json` and
+`attempt_context_models.json` to `data/processed/`. The report includes the reference
+artifact hash, the validation selection, and calibrated metrics for each lift and slot.
+The repeated run reproduced all candidate metrics and the model bundle byte-for-byte.

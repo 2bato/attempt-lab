@@ -188,3 +188,17 @@ discrimination than the structural model. Use the LightGBM variant without the
 returning-age adjustment for the first planner benchmark. Keep the compact structural
 model for experiments that need to inspect how evidence updates the capacity estimate.
 [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison)
+
+## ADR-015 Use Earlier Results as Meet-Day Context
+
+**Status** — Selected on 2024 log loss for states with completed-lift context.
+
+Use the opener and the count of earlier makes to distinguish thirds after different
+same-lift histories. For bench and deadlift, use completed earlier lifts in squat,
+bench, deadlift order. Score pre-meet states with the reference or same-lift model when
+completed results are unavailable. [IPF Technical Rulebook, p. 30](https://www.powerlifting.sport/fileadmin/ipf/data/rules/technical-rules/english/2026_IPF_Technical_Rulebook__effective_01_March_2026__v3.pdf#page=30)
+
+Keep all added features fixed during a load sweep. Compare against the same strength
+prior, tree settings, and calibration procedure. The richer context improved held-out
+ranking, and pooled calibration left a larger error on third deadlifts. Report performance
+by lift and attempt number when comparing future calibrators. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#earlier-attempts-and-completed-lifts)

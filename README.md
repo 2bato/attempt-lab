@@ -64,11 +64,12 @@ Individual targets:
 - `make strength-figure` — regenerate the strength-prior case study figure
 - `make monotonic` — regenerate the strength priors, fit and calibrate both constrained LightGBM variants, and write the evaluation and model bundle
 - `make structural` — regenerate the strength priors and backtest the latent-capacity model with and without attempt updates
+- `make attempt-context` — after `make monotonic`, compare earlier-attempt and completed-lift features on the same splits and load sweep
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
 On macOS, install the OpenMP runtime with `brew install libomp` before running the
-LightGBM targets. Both targets install the modeling extra.
+LightGBM targets. Each installs the modeling extra.
 
 ## Milestones
 
@@ -83,7 +84,9 @@ LightGBM targets. Both targets install the modeling extra.
   - [x] Estimate missing ages for historical analysis ([ADR-011](docs/decisions.md#adr-011-label-ages-estimated-from-later-meets))
   - [x] Fit and calibrate monotonic LightGBM and compare strength priors ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md))
   - [x] Backtest the structural latent-capacity model on the same attempt protocol ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#structural-capacity-comparison))
+  - [x] Backtest earlier-attempt and completed-lift context ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#earlier-attempts-and-completed-lifts))
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
+  - [ ] Check calibration separately by lift and attempt slot before the planner replay
   - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`

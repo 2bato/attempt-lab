@@ -45,6 +45,7 @@ Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet st
   2. **Monotonic GBDT:** `LightGBM` constrains absolute load, load relative to the strength mean, and load in prior standard deviations. Isotonic calibration uses the 2024 validation split and preserves a non-increasing load response. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md)
 - **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and monotonicity verification on a fixed sweep of standard loads. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
 - **Planner starting point.** The first Stage 3 benchmark uses calibrated LightGBM. The structural model provides an interpretable comparison for updating after attempts. [ADR-014](decisions.md#adr-014-start-the-planner-with-calibrated-lightgbm)
+- **Meet-day context.** An expanded LightGBM variant uses earlier same-lift outcomes and completed squat and bench results as they become available. Its load constraints and evaluation follow the existing protocol. [ADR-015](decisions.md#adr-015-use-earlier-results-as-meet-day-context)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine
 - **Single-lifter DP.** Exact backward induction over the available loads at each of three attempts optimizes either of these objectives, with a solve-time target under 1 ms. The candidate set includes standard loads and any off-grid loads the lifter is eligible to take for a record. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
