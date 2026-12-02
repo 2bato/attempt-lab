@@ -228,3 +228,25 @@ Run `make etl` and `make strength` for protocol v5. The meet Parquet has SHA-256
 `07bc72ef6d113ac5ef20c91a2b34b780de3c411cf04437dd6874d6396bb77578`. The prior table
 adds `return_age_factor`. The report records the 2024 selection and test metrics by age
 and gap. A repeat produced byte-identical report and prior files.
+
+## Bodyweight and the cold-start prior
+
+Within each sex and lift, fit log competition best against log bodyweight using
+the same five-year age bandwidth as the age-only prior. Apply the fitted slope to
+the difference between the lifter's log weigh-in and the group's weighted mean log
+bodyweight. The resulting multiplier adjusts the age-only mean. The fit uses only
+earlier training dates and freezes after 2023. [ADR-017](../decisions.md#adr-017-evaluate-cold-start-strength-and-openers-separately)
+
+Require a reported age, a positive measured weigh-in, and at least 30 total weight
+from nearby first bests. Apply the adjustment within three weighted standard deviations
+of the group's mean log bodyweight. Elsewhere, use the age-only estimate. Both models
+use the same interval widths for the comparison.
+
+| Cohort | Scored bests | Adjusted bests | Age-only MAE (kg) | With bodyweight (kg) | Nominal 80% coverage, age-only → with bodyweight |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2024 validation | 105,247 | 91,933 | 24.18 | 21.96 | 83.3% → 87.0% |
+| 2025–2026 test | 171,985 | 149,385 | 24.98 | 22.84 | 82.2% → 85.7% |
+
+The point estimates improved, and the intervals covered more results than their nominal
+probability. The opener benchmark evaluates how much of the strength gain carries through
+to make probabilities. [Lab Log 04](04-calibrated-monotonic-attempt-model.md#testing-bodyweight-aware-cold-start-openers)

@@ -216,3 +216,18 @@ Pooled calibration won the general selection criterion. Per-slot calibration cut
 third-deadlift calibration error in late 2024 and again in 2025–2026. Keep that result
 available for the podium benchmark, where third deadlifts are the target cohort.
 [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt)
+
+## ADR-017 Evaluate Cold-Start Strength and Openers Separately
+
+**Status** — Bodyweight improved the strength prior. The opener comparison was mixed.
+
+Condition the cold-start prior on the measured weigh-in using earlier first bests
+within sex and lift, weighted by proximity in age. Anchor the adjustment at the
+typical bodyweight in that group. Fall back to the age-based prior when measurement
+or training support is insufficient. [Lab Log 03](log/03-longitudinal-strength-priors.md#bodyweight-and-the-cold-start-prior)
+
+Hold the attempt-training recipe fixed and compare the refit on openers for lifters
+without a prior best. Raw 2024 log loss slightly favored the new prior. Calibrated
+test opener log loss rose slightly even as strength MAE fell. Compare both attempt
+models in future planner evaluation before treating the strength gain as a gain in
+opener probabilities. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md#testing-bodyweight-aware-cold-start-openers)

@@ -66,6 +66,7 @@ Individual targets:
 - `make structural` — regenerate the strength priors and backtest the latent-capacity model with and without attempt updates
 - `make attempt-context` — after `make monotonic`, compare earlier-attempt and completed-lift features on the same splits and load sweep
 - `make attempt-calibration` — after `make attempt-context`, compare pooled and per-slot calibration with the saved booster
+- `make cold-bodyweight` — after `make attempt-context`, backtest bodyweight-aware cold-start strength and opener predictions
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
@@ -81,6 +82,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Backtest the effect of weigh-in changes ([Lab Log 03 follow-up](docs/log/03-longitudinal-strength-priors.md#follow-up-on-weigh-in-changes))
   - [x] Test separate adjustments for lighter and heavier weigh-ins ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#selecting-an-adjustment-by-weigh-in-direction))
   - [x] Test recorded age for lifters with no prior competition best ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-the-cold-start-prior))
+  - [x] Test measured bodyweight for cold-start strength and opener predictions ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#bodyweight-and-the-cold-start-prior))
   - [x] Test age and time away for returning lifters ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters))
   - [x] Estimate missing ages for historical analysis ([ADR-011](docs/decisions.md#adr-011-label-ages-estimated-from-later-meets))
   - [x] Fit and calibrate monotonic LightGBM and compare strength priors ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md))

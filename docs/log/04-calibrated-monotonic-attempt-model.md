@@ -171,3 +171,33 @@ Run `make attempt-calibration` after `make attempt-context`. It writes
 `attempt_calibration_evaluation.json` and `attempt_calibrated_model.json` to
 `data/processed/`. The report records the source model hash, the fit and selection dates,
 and metrics by slot. A rerun reproduced both artifacts byte-for-byte.
+
+## Testing bodyweight-aware cold-start openers
+
+Refit the completed-lifts booster with the age-and-bodyweight prior for lifts with no
+earlier best. Use the same attempt cohort, tree settings, and pooled isotonic calibration
+as the age-only reference. Cold-start opener scoring includes valid opens for lifters
+without a prior best, including those who missed every attempt. Use raw 2024 cold-start
+opener log loss to select the challenger before interpreting the calibrated test scores.
+[Lab Log 03](03-longitudinal-strength-priors.md#bodyweight-and-the-cold-start-prior)
+
+| Metric | Age-only prior | Age and bodyweight prior |
+| --- | ---: | ---: |
+| 2024 cold-start opener log loss, raw | 0.32549 | 0.32539 |
+| 2025–2026 cold-start opener log loss, calibrated | 0.32972 | 0.32996 |
+| 2025–2026 cold-start opener AUC, calibrated | 0.65427 | 0.65302 |
+| 2025–2026 all-attempt log loss, calibrated | 0.43762 | 0.43732 |
+| 2025–2026 increasing load steps | 0 | 0 |
+
+The 2024 selection used 106,952 cold-start openers. The test comparison used 174,860.
+The bodyweight fit improved strength MAE by 2.14 kg on test and slightly improved
+all-attempt log loss. Calibrated opener log loss rose slightly, and cold-start squat
+opener AUC fell from 0.513 to 0.505. The results support better strength estimates
+and show where opener probabilities still need work. Both models passed all 171,106
+adjacent test load comparisons. [ADR-017](../decisions.md#adr-017-evaluate-cold-start-strength-and-openers-separately)
+
+Run `make cold-bodyweight` after `make attempt-context`. It writes
+`cold_start_bodyweight_priors.parquet`, `cold_bodyweight_attempt_model.json`, and
+`cold_bodyweight_evaluation.json` to `data/processed/`. The report records source
+and artifact hashes, strength metrics, and opener results overall and by lift.
+A rerun reproduced all three artifacts byte-for-byte.
