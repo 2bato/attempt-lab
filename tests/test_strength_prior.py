@@ -7,7 +7,8 @@ import pytest
 
 from attempt_lab.config import LIFT_COLUMN_PREFIX
 from attempt_lab.eval.strength import apply_bodyweight_policy, select_bodyweight_policy
-from attempt_lab.models import strength
+from attempt_lab.models import cold_start, strength
+from attempt_lab.models.cold_start import add_cold_start_age_prior
 from attempt_lab.models.strength import add_lift_history, add_strength_priors, lift_outcomes
 
 
@@ -177,3 +178,26 @@ def test_weigh_in_policy_uses_validation_winners_and_baseline_fallback() -> None
         100.0,
         100.0,
     ]
+
+
+def test_cold_start_age_prior_is_causal_and_falls_back_without_support(monkeypatch) -> None:
+    monkeypatch.setattr(cold_start, "MIN_WEIGHTED_AGE_SUPPORT", 0.5)
+    priors = pl.DataFrame(
+        {
+            "meet_entry_id": list(range(8)),
+            "lift": ["squat"] * 8,
+            "Sex": ["F"] * 7 + ["M"],
+            "Date": [date(2023, 2, 1)] * 2
+            + [date(2023, 2, 2), date(2024, 2, 1)]
+            + [date(2025, 2, 1)] * 4,
+            "age_at_meet": [20.0, 40.0, 22.0, 22.0, 22.0, None, 22.0, 22.0],
+            "best_kg": [100.0, 200.0, None, 500.0, 100.0, None, 150.0, 220.0],
+            "last_best_kg": [None] * 6 + [150.0, None],
+            "prior_mean_kg": [120.0] * 6 + [150.0, 200.0],
+        }
+    )
+    estimates = add_cold_start_age_prior(priors)["cold_start_age_mean_kg"].to_list()
+    assert estimates[:2] == [120.0, 120.0]
+    assert estimates[2] == pytest.approx(100.166, abs=0.001)
+    assert estimates[2:5] == pytest.approx([estimates[2]] * 3)
+    assert estimates[5:] == [120.0, 150.0, 200.0]
