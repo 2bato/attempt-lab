@@ -304,6 +304,7 @@ def _train_single_booster(
     reg_lambda: float = 0.0,
     early_stop_frame: pl.DataFrame | None = None,
     early_stopping_rounds: int | None = None,
+    training_weight_column: str | None = None,
 ) -> Booster:
     import lightgbm as lgb
 
@@ -322,6 +323,7 @@ def _train_single_booster(
         sub_dataset = lgb.Dataset(
             attempt_features(train, feature_names, federation_vocab).to_numpy(),
             label=train["made"].to_numpy(),
+            weight=train[training_weight_column].to_numpy() if training_weight_column else None,
             feature_name=list(feature_names),
             categorical_feature=categoricals,
         )
@@ -347,6 +349,7 @@ def _train_single_booster(
     dataset = lgb.Dataset(
         attempt_features(full_train, feature_names, federation_vocab).to_numpy(),
         label=full_train["made"].to_numpy(),
+        weight=full_train[training_weight_column].to_numpy() if training_weight_column else None,
         feature_name=list(feature_names),
         categorical_feature=categoricals,
     )
@@ -368,6 +371,7 @@ def fit_attempt_model(
     early_stop_frame: pl.DataFrame | None = None,
     early_stopping_rounds: int | None = None,
     fit_slot_cal: bool = False,
+    training_weight_column: str | None = None,
 ) -> MonotonicAttemptModel:
     """Fit the constrained booster on training attempts and calibrate on validation."""
     if train["made"].n_unique() != 2 or validation["made"].n_unique() != 2:
@@ -375,6 +379,16 @@ def fit_attempt_model(
     feature_names = list(
         dict.fromkeys([*FEATURE_CONSTRAINTS, *extra_load_features, *context_features])
     )
+    if training_weight_column is not None:
+        if training_weight_column in feature_names:
+            raise ValueError("Training weights must be distinct from model features")
+        weights = train[training_weight_column]
+        if not (weights.is_finite() & (weights > 0)).fill_null(False).all():
+            raise ValueError("Training weights must be positive and finite")
+        if early_stop_frame is not None and early_stopping_rounds is not None:
+            stop_weights = early_stop_frame[training_weight_column]
+            if not (stop_weights.is_finite() & (stop_weights > 0)).fill_null(False).all():
+                raise ValueError("Training weights must be positive and finite")
     booster = _train_single_booster(
         train,
         feature_names,
@@ -386,6 +400,7 @@ def fit_attempt_model(
         reg_lambda=reg_lambda,
         early_stop_frame=early_stop_frame,
         early_stopping_rounds=early_stopping_rounds,
+        training_weight_column=training_weight_column,
     )
     validation_scores = booster.predict(
         attempt_features(validation, feature_names, federation_vocab).to_numpy(),
