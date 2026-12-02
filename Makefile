@@ -1,4 +1,4 @@
-.PHONY: download etl audit baseline strength strength-figure monotonic structural attempt-context attempt-calibration test lint all
+.PHONY: download etl audit baseline strength strength-figure monotonic structural attempt-context attempt-calibration cold-bodyweight test lint all
 
 download:
 	uv run python -m attempt_lab.data.download
@@ -29,6 +29,9 @@ attempt-context: strength
 
 attempt-calibration:
 	uv run --locked --extra modeling python -m attempt_lab.eval.attempt_calibration
+
+cold-bodyweight:
+	uv run --locked --extra modeling python -m attempt_lab.eval.cold_bodyweight
 
 test:
 	uv run pytest -v

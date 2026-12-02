@@ -5,6 +5,7 @@ from datetime import date
 import polars as pl
 import pytest
 
+from attempt_lab.eval.cold_bodyweight import PRIOR_VARIANT, bodyweight_context
 from attempt_lab.models import cold_bodyweight
 from attempt_lab.models.cold_bodyweight import (
     BODYWEIGHT_MEAN_COLUMN,
@@ -33,3 +34,21 @@ def test_bodyweight_prior_uses_only_earlier_cold_start_bests(monkeypatch) -> Non
     assert result[BODYWEIGHT_MEAN_COLUMN].to_list() == pytest.approx(
         [anchor, anchor, 200.0, 200.0, anchor, anchor, anchor, 190.0]
     )
+
+
+def test_attempt_context_uses_adjusted_priors_only_for_matching_cold_lifts() -> None:
+    contexts = pl.DataFrame(
+        {
+            "meet_entry_id": [1, 1, 2],
+            "lift": ["squat", "bench", "squat"],
+            "without_return_age": [150.0, 100.0, 160.0],
+            "strength_sd_kg": [20.0, 15.0, 25.0],
+        }
+    )
+    cold = pl.DataFrame({"meet_entry_id": [1], "lift": ["squat"], BODYWEIGHT_MEAN_COLUMN: [170.0]})
+    result = bodyweight_context(contexts, cold, "without_return_age")
+    assert result.select(PRIOR_VARIANT, "strength_sd_kg").rows() == [
+        (170.0, 20.0),
+        (100.0, 15.0),
+        (160.0, 25.0),
+    ]
