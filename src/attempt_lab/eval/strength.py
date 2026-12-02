@@ -12,10 +12,9 @@ from numpy.typing import NDArray
 from scipy.special import ndtr, ndtri
 
 from attempt_lab.config import LIFTS, MEETS_PARQUET, PROCESSED_DIR, TRAIN_END_DATE
+from attempt_lab.models.age import AGE_BANDWIDTH_YEARS, MIN_WEIGHTED_AGE_SUPPORT
 from attempt_lab.models.cold_start import (
-    AGE_BANDWIDTH_YEARS,
     AGE_MEAN_COLUMN,
-    MIN_WEIGHTED_AGE_SUPPORT,
     add_cold_start_age_prior,
 )
 from attempt_lab.models.strength import (

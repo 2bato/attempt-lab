@@ -11,8 +11,9 @@ from attempt_lab.eval.strength import (
     select_bodyweight_policy,
     select_cold_start_policy,
 )
-from attempt_lab.models import cold_start, strength
+from attempt_lab.models import cold_start, return_age, strength
 from attempt_lab.models.cold_start import add_cold_start_age_prior
+from attempt_lab.models.return_age import RETURN_AGE_FACTOR, add_return_age_factors
 from attempt_lab.models.strength import add_lift_history, add_strength_priors, lift_outcomes
 
 
@@ -213,3 +214,24 @@ def test_cold_start_policy_prefers_age_only_when_validation_error_falls() -> Non
     assert select_cold_start_policy(validation) == "gap_aware"
     models["cold_start_age"]["mae_kg"] = 9.0
     assert select_cold_start_policy(validation) == "cold_start_age"
+
+
+def test_return_age_uses_earlier_stable_weigh_ins_and_falls_back(monkeypatch) -> None:
+    monkeypatch.setattr(return_age, "MIN_WEIGHTED_AGE_SUPPORT", 0.5)
+    monkeypatch.setattr(return_age, "RETURN_AGE_RIDGE", 0.0)
+    priors = pl.DataFrame(
+        {
+            "meet_entry_id": list(range(9)),
+            "lift": ["squat"] * 9,
+            "Sex": ["F"] * 9,
+            "Date": [date(2023, 2, 1)] * 3 + [date(2024, 2, 1)] * 2 + [date(2025, 2, 1)] * 4,
+            "age_at_meet": [20.0, 60.0, 20.0, 20.0, 60.0, 20.0, None, 20.0, 20.0],
+            "gap_days": [365] * 7 + [2000, None],
+            "bodyweight_ratio": [1.0, 1.0, 1.2, 1.2, 1.0, 0.9, 1.0, 1.0, None],
+            "last_best_kg": [100.0] * 8 + [None],
+            "best_kg": [120.0, 90.0, 400.0, 500.0, 10.0, None, None, None, 60.0],
+        }
+    )
+    assert add_return_age_factors(priors)[RETURN_AGE_FACTOR].to_list() == pytest.approx(
+        [1.0, 1.0, 1.0, 1.2, 0.9, 1.2, 1.0, 1.0, 1.0]
+    )
