@@ -162,3 +162,17 @@ Select by returning-lifter MAE in 2024 while scoring both candidates on later me
 The age adjustment reduced held-out error for younger lifters and increased it for
 returns after a year in aggregate. Keep both candidates for the attempt-model backtest.
 [Lab Log 03](log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters)
+
+## ADR-013 Verify the Load Response Before Saving an Attempt Model
+
+**Status** — Accepted for the constrained LightGBM backtest.
+
+The planner compares candidate weights while prior strength and previous attempt state
+are fixed. The three features that move with weight all receive decreasing constraints.
+Fit a non-decreasing isotonic map on 2024 scores, so the calibration preserves the raw
+score order. Flat stretches are valid for the planner's comparison.
+
+The first full run using LightGBM's `advanced` method produced raw probability increases
+on 823 adjacent validation steps. The `basic` method passed both held-out sweeps for
+both priors. Use it in the reproducible backtest and check the raw and calibrated load
+responses before writing artifacts. [LightGBM parameter documentation](https://lightgbm.readthedocs.io/en/stable/Parameters.html#monotone-constraints-method) · [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md)

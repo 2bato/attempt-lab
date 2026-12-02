@@ -37,12 +37,12 @@ Estimates pre-meet strength $(\mu_{\ell}, \sigma_{\ell})$ for each lift using st
 - **Returning-age variant.** Learn changes in best by age and time away from earlier stable weigh-ins. This adds a multiplier to the existing estimate. Held-out gains concentrate in younger lifters. [ADR-012](decisions.md#adr-012-test-age-and-time-away-for-returning-lifters)
 - **Planned model.** Improve the estimate using pre-meet context and earlier trajectories. Model what makes and misses reveal about latent capacity. Evaluate probabilistic predictions with NLL, CRPS, and empirical coverage.
 
-### Stage 2: Calibrated, Strictly Monotonic Attempt-Make Model
+### Stage 2: Calibrated Monotonic Attempt-Make Model
 Estimates $p_k(w) = P(\text{make}_k \mid w_k = w, \text{prior}, \text{in-meet state})$.
 - **Selection-bias problem:** Because OpenPowerlifting lacks bar-speed/RPE annotations, lifters who take large Attempt 1 → 2 jumps are self-selected for easy openers. Unconstrained classifiers invert the true load-response curve.
 - **Solution:** Compare and combine:
   1. **Structural Bayesian Latent-Capacity Model:** Meet-day capacity $C_{\ell} \sim \mathcal{N}(\hat{\mu}_{\ell} + \delta_{\text{day}}, \hat{\sigma}_{\ell}^2)$ with execution noise $\varepsilon_k$, updated via 1D quadrature after each observed attempt.
-  2. **Monotonic GBDT:** `LightGBM` with strict negative monotonicity constraints on absolute and relative load, post-hoc calibrated on the 2024 validation split.
+  2. **Monotonic GBDT:** `LightGBM` constrains absolute load, load relative to the strength mean, and load in prior standard deviations. Isotonic calibration uses the 2024 validation split and preserves a non-increasing load response. [Lab Log 04](log/04-calibrated-monotonic-attempt-model.md)
 - **Audit metrics:** Brier score, log-loss, Expected Calibration Error (ECE), and monotonicity verification on a fixed sweep of standard loads. [ADR-006](decisions.md#adr-006-standard-load-sweeps-and-record-attempts)
 
 ### Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Game Engine

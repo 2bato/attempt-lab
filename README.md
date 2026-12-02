@@ -62,11 +62,12 @@ Individual targets:
 - `make baseline` — fit the unconstrained LightGBM model and write `data/processed/naive_attempt_evaluation.json` from the existing attempt Parquet
 - `make strength` — export per-lift priors and score the fixed and gap-aware models on later meets
 - `make strength-figure` — regenerate the strength-prior case study figure
+- `make monotonic` — regenerate the strength priors, fit and calibrate both constrained LightGBM variants, and write the evaluation and model bundle
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 
 On macOS, install the OpenMP runtime with `brew install libomp` before running the
-LightGBM baseline. The modeling extra is installed by `make baseline`.
+LightGBM targets. Both targets install the modeling extra.
 
 ## Milestones
 
@@ -79,7 +80,8 @@ LightGBM baseline. The modeling extra is installed by `make baseline`.
   - [x] Test recorded age for lifters with no prior competition best ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-the-cold-start-prior))
   - [x] Test age and time away for returning lifters ([Lab Log 03](docs/log/03-longitudinal-strength-priors.md#age-and-time-away-for-returning-lifters))
   - [x] Estimate missing ages for historical analysis ([ADR-011](docs/decisions.md#adr-011-label-ages-estimated-from-later-meets))
-  - [ ] Fit and calibrate monotonic attempt-make models
+  - [x] Fit and calibrate monotonic LightGBM and compare strength priors ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md))
+  - [ ] Backtest the structural latent-capacity model on the same attempt protocol
 - [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
