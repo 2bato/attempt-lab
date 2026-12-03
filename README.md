@@ -128,3 +128,4 @@ LightGBM targets. Each installs the modeling extra.
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
   - [x] Replay Austin Perkins at Sheffield V with the frozen Nationals model and verified record-chip loads ([Lab Log 14](docs/log/14-sheffield-v-attempt-replay.md))
   - [x] Draft the technical article and both replays on the local website at `/blog/attempt-lab` (personal-website commit `a6d1992`)
+  - [x] Use Will Ball's 93 kg Open Worlds replay in the article so both cases compare class totals ([Lab Log 15](docs/log/15-will-ball-open-worlds-replay.md))
