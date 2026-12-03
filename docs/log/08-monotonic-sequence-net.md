@@ -94,3 +94,29 @@ The frozen run outputs are archived locally in `.local/sequence-benchmark/`.
 | `sequence_base_models.json` | `8fd9abcc7537effbf0fd785d2fc6ae92cefbfffc34aabc3f787bf7e535162775` |
 | `sequence_weigh_in_models.json` | `5a72ad2ef1abe871936c45ef5486d23bc74a61a5ad60c0ff70a2ce340e170b1e` |
 | `sequence_meet_field_models.json` | `313e703eedcaa0deaf08c69fe950099546395b8c988768796e24181f6719b733` |
+
+## Live input check for a second bench attempt
+
+Replay the same 125,122 second bench attempts from the 2025–2026 benchmark.
+Each lifter had earlier same-lift meet history and recorded all three squats
+and the bench opener. Keep the observed second-bench load and pre-meet context
+fixed. Withhold the weight and outcome together from any hidden attempt, both
+in the GRU tokens and in the engineered current-meet features. Use the saved
+models, calibrators, and blend weight throughout.
+
+| Entered attempts | LightGBM log loss | Sequence log loss | Meet-field blend log loss |
+| --- | ---: | ---: | ---: |
+| No attempts from the current meet | 0.44723 | 0.44133 | 0.44185 |
+| Three squats | 0.47087 | 0.45721 | 0.46697 |
+| Bench opener | 0.43221 | 0.44345 | 0.43183 |
+| Three squats and bench opener | 0.42641 | 0.42778 | 0.42619 |
+
+For the blend, adding squats to the bench opener reduced log loss by 0.00565
+overall, by 0.00534 after a made opener, and by 0.01011 after a missed opener.
+Among 8,170 attempts after a missed opener, blend log loss moved from 0.55007
+with the opener to 0.53995 with all four attempts. Squats alone improved
+the blend's AUC from 0.63779 to 0.65737 while worsening log loss. This compares
+the deployed input paths of the existing fits. A missing opener is unusual at
+bench two, and the models were not refitted or recalibrated for partial entry.
+The results apply to forecasting the observed called load. The replay cannot
+score what would have happened at an alternative load.
