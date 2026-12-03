@@ -145,6 +145,15 @@ def _replay_lift(
         "opener_support": restricted(False),
         "opener_and_jump_support": restricted(True),
     }
+    opener_kg = lift["attempts"][0]["chosen_kg"]
+    fixed_opener = tuple((load, p) for load, p in tree.probabilities[()] if load == opener_kg)
+    if fixed_opener:
+        policies["fixed_opener_and_jump_support"] = LiftTree(
+            {
+                **policies["opener_and_jump_support"].probabilities,
+                (): fixed_opener,
+            }
+        )
     objectives = {"expected_total": Objective(banked)}
     if target is not None:
         objectives["target"] = Objective(banked, target_total_kg=target)

@@ -121,5 +121,6 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Compare the exact three-attempt planner with observed choices and sweep bomb-out penalties ([Lab Log 11](docs/log/11-planner-and-final-round.md))
   - [x] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
   - [x] Replay fixed-call placement choices at CanPL Nationals and IPF Worlds ([Lab Log 11](docs/log/11-planner-and-final-round.md#final-deadlift-placement))
-  - [ ] Audit support for counterfactual heavy calls and benchmark a faster solve before live planning
+  - [x] Audit historical support for heavy openers and rare jumps ([Lab Log 12](docs/log/12-planner-historical-support.md))
+  - [ ] Validate a monotone load-response correction in sparse states and benchmark a faster solve before live planning
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
