@@ -19,6 +19,7 @@ dependencies = [
 
 [project.optional-dependencies]
 modeling = ["lightgbm>=4.7,<5.0"]
+sequence = ["torch>=2.8,<3.0"]
 
 [dependency-groups]
 dev = [
