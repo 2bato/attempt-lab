@@ -126,3 +126,5 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Audit historical support for heavy openers and rare jumps ([Lab Log 12](docs/log/12-planner-historical-support.md))
   - [x] Validate a monotone load-response correction in sparse states and benchmark a faster solve before live planning ([Lab Log 13](docs/log/13-sparse-correction-and-fast-solver.md), [ADR-024](docs/decisions.md#adr-024-vectorize-exact-dp-and-adopt-pure-readiness-smoothing-smooth_blend-for-live-planning))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
+  - [x] Replay Austin Perkins at Sheffield V with the frozen Nationals model and verified record-chip loads ([Lab Log 14](docs/log/14-sheffield-v-attempt-replay.md))
+  - [x] Draft the technical article and both replays on the local website at `/blog/attempt-lab` (personal-website commit `a6d1992`)
