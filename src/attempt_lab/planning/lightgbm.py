@@ -19,14 +19,10 @@ _DYNAMIC_SCHEMA = {
 }
 
 
-def score_lift_decisions(
-    model: MonotonicAttemptModel, context: pl.DataFrame, decisions: Sequence[Decision]
-) -> np.ndarray:
+def decision_frame(context: pl.DataFrame, decisions: Sequence[Decision]) -> pl.DataFrame:
     """Build each slot from hypothetical outcomes and frozen pre-lift context."""
     if context.height != 1:
         raise ValueError("Supply one fixed context row for the lift")
-    if not decisions:
-        return np.empty(0)
     rows = []
     for action in decisions:
         past = action.history
@@ -45,4 +41,10 @@ def score_lift_decisions(
         )
     branches = pl.DataFrame(rows, schema=_DYNAMIC_SCHEMA, orient="row")
     fixed = context.drop(*_DYNAMIC_SCHEMA, "made", strict=False)
-    return model.predict(branches.join(fixed, how="cross"))
+    return branches.join(fixed, how="cross")
+
+
+def score_lift_decisions(
+    model: MonotonicAttemptModel, context: pl.DataFrame, decisions: Sequence[Decision]
+) -> np.ndarray:
+    return model.predict(decision_frame(context, decisions)) if decisions else np.empty(0)

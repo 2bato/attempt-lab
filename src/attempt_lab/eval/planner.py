@@ -30,6 +30,16 @@ MENU_MINIMUM_PRIOR_FRACTION = 0.85
 MENU_MAXIMUM_PRIOR_SD = 2.0
 
 
+def prior_load_menu(context: pl.DataFrame, record: RecordRule) -> LoadMenu:
+    mean = context["strength_mean_kg"].item()
+    sd = context["strength_sd_kg"].item()
+    return LoadMenu(
+        max(BAR_AND_COLLARS_KG, MENU_MINIMUM_PRIOR_FRACTION * mean),
+        mean + MENU_MAXIMUM_PRIOR_SD * sd,
+        record,
+    )
+
+
 def _replay_lift(
     lift: dict,
     context: pl.DataFrame,
@@ -38,13 +48,7 @@ def _replay_lift(
     banked_kg: float,
     target: float | None,
 ) -> dict:
-    mean = context["strength_mean_kg"].item()
-    sd = context["strength_sd_kg"].item()
-    menu = LoadMenu(
-        max(BAR_AND_COLLARS_KG, MENU_MINIMUM_PRIOR_FRACTION * mean),
-        mean + MENU_MAXIMUM_PRIOR_SD * sd,
-        record,
-    )
+    menu = prior_load_menu(context, record)
     scorer = partial(score_lift_decisions, model, context)
     start = perf_counter()
     tree = build_lift_tree(menu, scorer)
