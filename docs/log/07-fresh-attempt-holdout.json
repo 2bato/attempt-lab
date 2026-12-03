@@ -1,0 +1,15 @@
+{
+  "benchmark_commit": "67466a6",
+  "last_benchmark_meet_date": "2026-11-22",
+  "historical_snapshot": {
+    "revision": "8f6b8c6a",
+    "filename": "openpowerlifting-2026-11-28-8f6b8c6a.csv",
+    "sha256": "a7af3af5ed5dfdb1bf49b9ad56a79c59d381954fa71a1b7a168b5bcc346c781e"
+  },
+  "artifacts": {
+    "strength_v2_model.json": "de877f3ad96df54c40d24c20be85113c6b9dad945156a1ff06a94e11b6e80005",
+    "attempt_effort_models.json": "d6c729ff659c8fc8145c7b04eedcf2426abbcd57a69109d9cfa43a13c61e0d87",
+    "training_small_jump_models.json": "9b215e805ea087be7a12948f07e5bd1d7401aef12689bdd1069e5484ccef1f29",
+    "training_blend_models.json": "5125571e2ea137f3621700c27c6de2a17b919961c31f27afe4ec882914151548"
+  }
+}

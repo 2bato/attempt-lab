@@ -367,6 +367,8 @@ All three experiments passed the 171,256 test standard-load comparisons before a
 after calibration. Retain the common reference. The blend had the lowest overall
 log loss on the reused test window, and targeted weighting had the lowest
 small-jump log loss and the smallest absolute bias in both previous-result groups.
+The [fresh chronological holdout](07-fresh-attempt-holdout.md) records the frozen
+comparison and cutoff for both candidates.
 
 Run `make attempt-small-jump`, `make attempt-recency`, and `make attempt-blend`
 independently. Each writes its own `training_*_evaluation.json` and
