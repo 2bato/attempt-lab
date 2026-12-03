@@ -117,6 +117,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Add constrained jump ratios, pre-meet context, and test slot-partitioned boosters ([Lab Log 05](docs/log/05-stage2-feature-and-slot-upgrades.md))
   - [x] Upgrade Stage 1 to learned heteroscedastic log-scale priors and tune Stage 2 ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md))
   - [x] Replay all nine attempt decisions at CanPL Nationals with the frozen model ([Lab Log 09](docs/log/09-nationals-attempt-replay.md))
+  - [x] Replay Tung Hsuan Yen's nine makes and the fifth-place deadlift threshold ([Lab Log 10](docs/log/10-yen-nationals-attempt-replay.md))
   - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
   - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
