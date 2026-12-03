@@ -1,4 +1,4 @@
-"""Plot the forecasts and load decisions in the 2026 CanPL Nationals replay."""
+"""Plot pre-meet forecasts and load decisions from a three-lift replay."""
 
 import argparse
 import json
@@ -126,14 +126,24 @@ def _attempt_forecasts(lifts: list[dict]) -> Figure:
 
 
 def _deadlift_tradeoff(
-    last_deadlift: dict, squat_bench_total: float, winner_total: float
+    last_deadlift: dict, squat_bench_total: float, target_total: float, *, tie_wins: bool
 ) -> Figure:
     candidates = last_deadlift["candidates"]
     max_gain = max(candidates, key=lambda row: row["expected_added_kg"])
-    lightest_win = next(
-        row for row in candidates if row["weight_kg"] + squat_bench_total > winner_total
+    needed = target_total - squat_bench_total
+    threshold = next(
+        (
+            row["weight_kg"]
+            for row in candidates
+            if row["weight_kg"] > needed or (tie_wins and row["weight_kg"] == needed)
+        ),
+        None,
     )
-    win_load = lightest_win["weight_kg"]
+    called = next(row for row in candidates if row["weight_kg"] == last_deadlift["chosen_kg"])
+    highlights = [(max_gain, FORECAST)]
+    if called != max_gain:
+        highlights.append((called, MADE if last_deadlift["made"] else MISS))
+    highlights.sort(key=lambda item: item[0]["weight_kg"])
     loads = [row["weight_kg"] for row in candidates]
     fig, (chance, gain) = plt.subplots(1, 2, sharex=True, figsize=(10.7, 3.4), layout="constrained")
     panels: tuple[tuple[Axes, str, str], ...] = (
@@ -141,11 +151,11 @@ def _deadlift_tradeoff(
         (gain, "expected_added_kg", "Expected kilos added"),
     )
     for ax, key, title in panels:
-        ax.axvspan(win_load, max(loads) + 1, color=MADE, alpha=0.1)
+        if threshold is not None:
+            ax.axvspan(threshold, max(loads) + 1, color=MADE, alpha=0.1)
         ax.plot(loads, [row[key] for row in candidates], color=FORECAST, marker=".", linewidth=1.6)
-        for point, color, offset, align in (
-            (max_gain, FORECAST, (-6, 11), "right"),
-            (lightest_win, MISS, (7, 11), "left"),
+        for (point, color), offset, align in zip(
+            highlights, ((-6, 11), (7, 11)), ("right", "left"), strict=False
         ):
             value = point[key]
             display = f"{value:.1%}" if key == "make_probability" else f"{value:.1f} kg"
@@ -165,9 +175,13 @@ def _deadlift_tradeoff(
         ax.grid(axis="x", visible=False)
         ax.xaxis.set_major_locator(MaxNLocator(nbins=6, steps=[1, 2, 2.5, 5, 10]))
     chance.yaxis.set_major_formatter(PercentFormatter(1))
-    fig.legend(
-        [chance.patches[0]], [f"Beats {winner_total:g} kg if made"], loc="outside upper center"
-    )
+    if threshold is not None:
+        action = "Reaches" if tie_wins else "Beats"
+        fig.legend(
+            [chance.patches[0]],
+            [f"{action} {target_total:g} kg if made"],
+            loc="outside upper center",
+        )
     return fig
 
 
@@ -175,6 +189,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=FIGURES_DIR)
+    parser.add_argument("--prefix", default="09_nationals")
+    parser.add_argument("--target-total", type=float, default=752.5)
+    parser.add_argument(
+        "--tie-wins", action="store_true", help="The lifter passes the rival on a tie"
+    )
     args = parser.parse_args()
     entry = json.loads(args.report.read_text(encoding="utf-8"))
     lifts = entry["lifts"]
@@ -186,11 +205,14 @@ def main() -> None:
         "strength_forecast": _strength_forecasts(lifts),
         "attempt_forecasts": _attempt_forecasts(lifts),
         "deadlift_tradeoff": _deadlift_tradeoff(
-            deadlift["attempts"][2], squat["recorded_best_kg"] + bench["recorded_best_kg"], 752.5
+            deadlift["attempts"][2],
+            squat["recorded_best_kg"] + bench["recorded_best_kg"],
+            args.target_total,
+            tie_wins=args.tie_wins,
         ),
     }
     for suffix, figure in figures.items():
-        path = args.output_dir / f"09_nationals_{suffix}.png"
+        path = args.output_dir / f"{args.prefix}_{suffix}.png"
         figure.savefig(path, dpi=180)
         plt.close(figure)
         print(f"Wrote {path}")
