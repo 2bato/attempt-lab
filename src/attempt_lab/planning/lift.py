@@ -1,9 +1,14 @@
 """Exact backward induction for the remaining attempts on one lift."""
 
+from __future__ import annotations
+
 import math
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cache
+
+import numpy as np
+from numpy.typing import NDArray
 
 from attempt_lab.planning.loads import RecordEligibility, RecordRule, record_loads, standard_loads
 
@@ -108,12 +113,151 @@ class Plan:
 
 
 @dataclass(frozen=True)
+class _DepthLayer:
+    states: tuple[History, ...]
+    state_index: dict[History, int]
+    state_best_kg: NDArray[np.float64]
+    offsets: NDArray[np.int64]
+    edge_state: NDArray[np.int64]
+    edge_weights: NDArray[np.float64]
+    edge_probs: NDArray[np.float64]
+    is_terminal: NDArray[np.bool_]
+    make_child: NDArray[np.int64]
+    miss_child: NDArray[np.int64]
+    make_best_kg: NDArray[np.float64]
+    miss_best_kg: NDArray[np.float64]
+
+
+@dataclass(frozen=True)
+class _CompiledTree:
+    signature: tuple[int, int]
+    layers: dict[int, _DepthLayer]
+
+
+def _lexmax_first_per_state(
+    r0: NDArray[np.float64],
+    r1: NDArray[np.float64],
+    r2: NDArray[np.float64],
+    offsets: NDArray[np.int64],
+    edge_state: NDArray[np.int64],
+) -> NDArray[np.int64]:
+    """Return the first edge index achieving the lexicographic max (r0, r1, r2) per state."""
+    max_r0 = np.maximum.reduceat(r0, offsets)
+    m0 = r0 == max_r0[edge_state]
+    max_r1 = np.maximum.reduceat(np.where(m0, r1, -np.inf), offsets)
+    m1 = m0 & (r1 == max_r1[edge_state])
+    max_r2 = np.maximum.reduceat(np.where(m1, r2, -np.inf), offsets)
+    is_best = m1 & (r2 == max_r2[edge_state])
+    n_edges = r0.size
+    return np.minimum.reduceat(np.where(is_best, np.arange(n_edges), n_edges), offsets)
+
+
+def _compile_tree(
+    probabilities: dict[History, tuple[tuple[float, float], ...]],
+) -> _CompiledTree | None:
+    """Compile a LiftTree dict into flat NumPy CSR layers by depth (0, 1, 2)."""
+    by_depth: dict[int, list[History]] = {0: [], 1: [], 2: []}
+    total_edges = 0
+    for past, options in probabilities.items():
+        total_edges += len(options)
+        depth = len(past)
+        if depth in by_depth:
+            by_depth[depth].append(past)
+        elif depth != 3:
+            return None
+
+    layers: dict[int, _DepthLayer] = {}
+    for depth in (2, 1, 0):
+        states = tuple(by_depth[depth])
+        if not states:
+            continue
+        state_index = {past: idx for idx, past in enumerate(states)}
+        child_index = layers[depth + 1].state_index if depth < 2 else {}
+
+        offsets: list[int] = []
+        edge_state: list[int] = []
+        edge_weights: list[float] = []
+        edge_probs: list[float] = []
+        is_terminal: list[bool] = []
+        make_child: list[int] = []
+        miss_child: list[int] = []
+        make_best_kg: list[float] = []
+        miss_best_kg: list[float] = []
+        state_best = np.empty(len(states), dtype=np.float64)
+
+        cursor = 0
+        for s_idx, past in enumerate(states):
+            best = _best(past)
+            state_best[s_idx] = best
+            offsets.append(cursor)
+            # Edge 0 is always the terminal (pass remaining attempts) option.
+            edge_state.append(s_idx)
+            edge_weights.append(np.nan)
+            edge_probs.append(np.nan)
+            is_terminal.append(True)
+            make_child.append(-1)
+            miss_child.append(-1)
+            make_best_kg.append(best)
+            miss_best_kg.append(best)
+            cursor += 1
+
+            for weight, prob in probabilities[past]:
+                edge_state.append(s_idx)
+                edge_weights.append(weight)
+                edge_probs.append(prob)
+                is_terminal.append(False)
+                if depth == 2:
+                    make_child.append(-1)
+                    miss_child.append(-1)
+                    make_best_kg.append(max(best, weight))
+                    miss_best_kg.append(best)
+                else:
+                    mc = child_index.get((*past, Attempt(weight, True)))
+                    xc = child_index.get((*past, Attempt(weight, False)))
+                    if mc is None or xc is None:
+                        return None
+                    make_child.append(mc)
+                    miss_child.append(xc)
+                    make_best_kg.append(0.0)
+                    miss_best_kg.append(0.0)
+                cursor += 1
+
+        layers[depth] = _DepthLayer(
+            states=states,
+            state_index=state_index,
+            state_best_kg=state_best,
+            offsets=np.asarray(offsets, dtype=np.int64),
+            edge_state=np.asarray(edge_state, dtype=np.int64),
+            edge_weights=np.asarray(edge_weights, dtype=np.float64),
+            edge_probs=np.asarray(edge_probs, dtype=np.float64),
+            is_terminal=np.asarray(is_terminal, dtype=bool),
+            make_child=np.asarray(make_child, dtype=np.int64),
+            miss_child=np.asarray(miss_child, dtype=np.int64),
+            make_best_kg=np.asarray(make_best_kg, dtype=np.float64),
+            miss_best_kg=np.asarray(miss_best_kg, dtype=np.float64),
+        )
+    return _CompiledTree((len(probabilities), total_edges), layers)
+
+
+@dataclass(frozen=True)
 class LiftTree:
     """A scored tree reusable across objectives and observed-prefix replays."""
 
     probabilities: dict[History, tuple[tuple[float, float], ...]]
+    _compiled_cache: dict[str, _CompiledTree | None] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
 
-    def solve(self, objective: Objective, history: History = ()) -> Plan:
+    def _get_compiled(self) -> _CompiledTree | None:
+        signature = (len(self.probabilities), sum(len(v) for v in self.probabilities.values()))
+        cached = self._compiled_cache.get("tree")
+        if cached is not None and cached.signature == signature:
+            return cached
+        compiled = _compile_tree(self.probabilities)
+        self._compiled_cache["tree"] = compiled
+        return compiled
+
+    def _solve_recursive(self, objective: Objective, history: History = ()) -> Plan:
         target = objective.target_total_kg
 
         def terminal(past: History) -> Action:
@@ -160,6 +304,107 @@ class LiftTree:
 
         alternatives = actions(history)
         return Plan(max(alternatives, key=rank), alternatives)
+
+    def solve(self, objective: Objective, history: History = ()) -> Plan:
+        root_depth = len(history)
+        if root_depth >= 3:
+            return self._solve_recursive(objective, history)
+        compiled = self._get_compiled()
+        if compiled is None or root_depth not in compiled.layers:
+            return self._solve_recursive(objective, history)
+        root_layer = compiled.layers[root_depth]
+        root_idx = root_layer.state_index.get(history)
+        if root_idx is None:
+            return self._solve_recursive(objective, history)
+
+        target = objective.target_total_kg
+        banked = objective.banked_kg
+        penalty = objective.bombout_penalty_kg
+
+        state_expected: dict[int, NDArray[np.float64]] = {}
+        state_bomb: dict[int, NDArray[np.float64]] = {}
+        state_target: dict[int, NDArray[np.float64]] = {}
+        root_result: tuple[
+            NDArray[np.float64], NDArray[np.float64], NDArray[np.float64] | None, int
+        ] | None = None
+
+        for depth in range(2, root_depth - 1, -1):
+            layer = compiled.layers.get(depth)
+            if layer is None:
+                return self._solve_recursive(objective, history)
+            term = layer.is_terminal
+            p = layer.edge_probs
+
+            if depth == 2:
+                mk_tot = np.where(layer.make_best_kg > 0, banked + layer.make_best_kg, 0.0)
+                ms_tot = np.where(layer.miss_best_kg > 0, banked + layer.miss_best_kg, 0.0)
+                mk_bomb = (layer.make_best_kg == 0).astype(np.float64)
+                ms_bomb = (layer.miss_best_kg == 0).astype(np.float64)
+                if target is not None:
+                    mk_tgt = (mk_tot >= target).astype(np.float64)
+                    ms_tgt = (ms_tot >= target).astype(np.float64)
+            else:
+                child_exp = state_expected[depth + 1]
+                child_bomb = state_bomb[depth + 1]
+                mk_idx = np.where(term, 0, layer.make_child)
+                ms_idx = np.where(term, 0, layer.miss_child)
+                mk_tot = child_exp[mk_idx]
+                ms_tot = child_exp[ms_idx]
+                mk_bomb = child_bomb[mk_idx]
+                ms_bomb = child_bomb[ms_idx]
+                if target is not None:
+                    child_tgt = state_target[depth + 1]
+                    mk_tgt = child_tgt[mk_idx]
+                    ms_tgt = child_tgt[ms_idx]
+
+            term_best = layer.state_best_kg[layer.edge_state]
+            term_tot = np.where(term_best > 0, banked + term_best, 0.0)
+            term_bomb = (term_best == 0).astype(np.float64)
+
+            edge_exp = np.where(term, term_tot, p * mk_tot + (1.0 - p) * ms_tot)
+            edge_bomb = np.where(term, term_bomb, p * mk_bomb + (1.0 - p) * ms_bomb)
+            if target is not None:
+                term_tgt = (term_tot >= target).astype(np.float64)
+                edge_tgt = np.where(term, term_tgt, p * mk_tgt + (1.0 - p) * ms_tgt)
+                r0 = edge_tgt
+            else:
+                edge_tgt = None
+                r0 = np.zeros_like(edge_exp)
+
+            r1 = edge_exp - penalty * edge_bomb
+            r2 = -edge_bomb
+            best_edges = _lexmax_first_per_state(r0, r1, r2, layer.offsets, layer.edge_state)
+
+            if depth == root_depth:
+                root_result = (edge_exp, edge_bomb, edge_tgt, int(best_edges[root_idx]))
+                break
+
+            state_expected[depth] = edge_exp[best_edges]
+            state_bomb[depth] = edge_bomb[best_edges]
+            if edge_tgt is not None:
+                state_target[depth] = edge_tgt[best_edges]
+
+        assert root_result is not None
+        edge_exp, edge_bomb, edge_tgt, chosen_edge = root_result
+        start = int(root_layer.offsets[root_idx])
+        end = (
+            int(root_layer.offsets[root_idx + 1])
+            if root_idx + 1 < len(root_layer.offsets)
+            else int(root_layer.edge_weights.size)
+        )
+        alternatives = tuple(
+            Action(
+                None if root_layer.is_terminal[e] else float(root_layer.edge_weights[e]),
+                None if root_layer.is_terminal[e] else float(root_layer.edge_probs[e]),
+                Value(
+                    float(edge_exp[e]),
+                    float(edge_bomb[e]),
+                    None if edge_tgt is None else float(edge_tgt[e]),
+                ),
+            )
+            for e in range(start, end)
+        )
+        return Plan(alternatives[chosen_edge - start], alternatives)
 
 
 def build_lift_tree(

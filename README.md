@@ -83,6 +83,8 @@ Individual targets:
 - `make attempt-recency` — after `make attempt-effort`, compare five-year recency training weights with equal weights
 - `make attempt-blend` — after `make model-alternatives`, compare a fixed reference/readiness blend with the reference
 - `make sequence-net` — after `make attempt-effort`, compare a causal PyTorch GRU, LightGBM ensembles, and optional context ([Lab Log 08](docs/log/08-monotonic-sequence-net.md))
+- `make planner-correction` — benchmark vectorized `LiftTree.solve` latency, smooth readiness blending, and upper-tail support correction on `2025–2026` test and Nationals/Worlds replays ([Lab Log 13](docs/log/13-sparse-correction-and-fast-solver.md))
+- `make planner-correction-figure` — regenerate `docs/figures/07_planner_pareto_and_worlds_curve.png`
 - [Fresh attempt holdout](docs/log/07-fresh-attempt-holdout.md) — compare the frozen reference, small-jump refit, and blend on a later OpenPowerlifting export
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
@@ -110,7 +112,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Compare smooth logistic load-response curves with constrained LightGBM at matched capacity ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md#a-smooth-logistic-curve-for-each-attempt-state))
   - [x] Evaluate shared meet readiness, monotone splines, and historical jump-choice support ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md#shared-readiness-monotone-splines-and-historical-weight-choice))
   - [x] Run separate targeted weights, recency weights, and blend experiments ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md#separate-training-weight-and-blend-experiments))
-- [ ] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
+- [x] **Milestone 3 — MDP & Podium Backtest:** Exact 3-attempt DP, Pareto frontier, and 3rd-deadlift game solver replayed on Nationals/Worlds meets
   - [x] Check calibration separately by lift and attempt slot before the planner replay ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#calibration-by-lift-and-attempt))
   - [x] Establish the history-eligible model benchmark and compare latest-best with full-history features ([Lab Log 04](docs/log/04-calibrated-monotonic-attempt-model.md#using-the-full-recorded-competition-history))
   - [x] Audit load-response sensitivity and compare larger constrained boosters ([ADR-020](docs/decisions.md#adr-020-benchmark-the-planner-with-load-response-sensitivity))
@@ -122,5 +124,5 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
   - [x] Replay fixed-call placement choices at CanPL Nationals and IPF Worlds ([Lab Log 11](docs/log/11-planner-and-final-round.md#final-deadlift-placement))
   - [x] Audit historical support for heavy openers and rare jumps ([Lab Log 12](docs/log/12-planner-historical-support.md))
-  - [ ] Validate a monotone load-response correction in sparse states and benchmark a faster solve before live planning
+  - [x] Validate a monotone load-response correction in sparse states and benchmark a faster solve before live planning ([Lab Log 13](docs/log/13-sparse-correction-and-fast-solver.md), [ADR-024](docs/decisions.md#adr-024-vectorize-exact-dp-and-adopt-pure-readiness-smoothing-smooth_blend-for-live-planning))
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`

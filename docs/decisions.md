@@ -330,3 +330,24 @@ probability as load rises. The controlled refit improved pooled log loss and
 reduced small-jump overprediction on the same history-eligible cohort. The
 remaining small-jump calibration gap stays a target for model development.
 [Backtest and reproduction](log/06-stage1-v2-heteroscedastic-priors.md#earlier-attempts-relative-to-the-strength-prior)
+
+## ADR-024 Vectorize Exact DP and Adopt Pure Readiness Smoothing (`smooth_blend`) for Live Planning
+
+**Status** — Accepted for Milestone 3 and live Milestone 4 planning.
+
+Compile `LiftTree.solve` into depth-grouped contiguous NumPy arrays with a
+signature cache keyed on `(len(probabilities), total_edges)` and rewrite
+`decision_frame()` via columnar list expansion + `horizontal_extend` so exact
+parity (`1e-12`) holds while single-lift solve median latency drops from
+`74.558 ms` to `0.385 ms` (`~194x`) and 20-point Pareto sweeps drop from
+`1,434.306 ms` to `5.488 ms` (`~261x`) across six CanPL Nationals lifts.
+
+Adopt `SparseMonotoneScorer` with pure readiness smoothing (`smooth_alpha = 0.02`,
+`opener_tail_beta = 0.0`, `later_tail_beta = 0.0`) as the default scoring rule:
+on 2025–2026 test it preserves log loss (`0.41710`), improves ECE (`0.197 pp`
+vs. `0.203 pp`), reduces flat `2.5 kg` sweep pairs from `49,813` (`29.09%`) to
+`61` (`0.04%`), resolves Enahoro Asein's IPF Worlds `392.5–398.0 kg` plateau into
+a strictly decreasing curve, and avoids the upstream heavy-opener distortion
+(`280.0 -> 302.5 kg`) caused by asymmetric later-attempt tail penalties
+(`later_tail_beta = 0.0975` vs. `opener_tail_beta = 0.0098`).
+[Lab Log 13](log/13-sparse-correction-and-fast-solver.md)

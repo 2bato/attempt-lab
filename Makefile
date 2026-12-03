@@ -1,4 +1,4 @@
-.PHONY: download etl audit baseline strength strength-figure strength-v2 strength-v2-figure monotonic structural attempt-context attempt-calibration cold-bodyweight attempt-longitudinal load-response attempt-capacity attempt-v2 attempt-v2-figure attempt-s1v2 attempt-effort attempt-reliability smooth-response model-alternatives attempt-small-jump attempt-recency attempt-blend sequence-net test lint all
+.PHONY: download etl audit baseline strength strength-figure strength-v2 strength-v2-figure monotonic structural attempt-context attempt-calibration cold-bodyweight attempt-longitudinal load-response attempt-capacity attempt-v2 attempt-v2-figure attempt-s1v2 attempt-effort attempt-reliability smooth-response model-alternatives attempt-small-jump attempt-recency attempt-blend sequence-net planner-correction planner-correction-figure test lint all
 
 download:
 	uv run python -m attempt_lab.data.download
@@ -56,6 +56,12 @@ attempt-v2-figure: attempt-v2
 
 attempt-s1v2: strength-v2
 	uv run --locked --extra modeling python -m attempt_lab.eval.attempt_stage1_v2
+
+planner-correction:
+	uv run --locked --extra modeling python -m attempt_lab.eval.planner_correction
+
+planner-correction-figure: planner-correction
+	uv run --locked python -m attempt_lab.analysis.planner_correction_figure
 
 attempt-effort:
 	uv run --locked --extra modeling python -m attempt_lab.eval.attempt_effort
