@@ -26,18 +26,18 @@ from attempt_lab.eval.longitudinal import HAS_HISTORY
 from attempt_lab.eval.strength import PRIOR_FILENAME
 from attempt_lab.eval.strength_v2 import V2_PRIOR_FILENAME
 from attempt_lab.models.monotonic import MonotonicAttemptModel
-
-BAR_AND_COLLARS_KG = 25.0
+from attempt_lab.planning.loads import BAR_AND_COLLARS_KG, record_loads, standard_loads
 
 
 def _candidate_weights(weight: float, previous: float | None, made: int | None) -> list[float]:
     center = weight / LOAD_STEP_KG
-    low = max(BAR_AND_COLLARS_KG / LOAD_STEP_KG, math.floor(center) - SWEEP_HALF_WIDTH_STEPS)
-    if previous is not None and made is not None:
-        # Include the first standard choice after the previous attempt.
-        low = max(BAR_AND_COLLARS_KG / LOAD_STEP_KG, math.ceil(previous / LOAD_STEP_KG + made))
-    high = math.ceil(center) + SWEEP_HALF_WIDTH_STEPS
-    return [step * LOAD_STEP_KG for step in range(int(low), high + 1)]
+    low = (
+        BAR_AND_COLLARS_KG
+        if previous is not None and made is not None
+        else (math.floor(center) - SWEEP_HALF_WIDTH_STEPS) * LOAD_STEP_KG
+    )
+    high = (math.ceil(center) + SWEEP_HALF_WIDTH_STEPS) * LOAD_STEP_KG
+    return list(standard_loads(low, high, previous if made is not None else None, bool(made)))
 
 
 def _replay_lift(
@@ -127,22 +127,19 @@ def _replay_lift(
 def _record_weights(
     high: float, record: float, previous: float | None, made: int | None
 ) -> list[float]:
-    low = max(record + 0.5, BAR_AND_COLLARS_KG)
-    if previous is not None:
-        low = max(low, previous + (0.5 if made else 0))
-    return [step / 2 for step in range(math.ceil(2 * low), math.floor(2 * high) + 1) if step % 5]
+    return [
+        load
+        for load in record_loads(BAR_AND_COLLARS_KG, high, previous, bool(made), record)
+        if load % LOAD_STEP_KG
+    ]
 
 
-def replay_meet(
-    name: str,
-    *,
-    processed_dir: Path,
-    meet_date: date | None = None,
-    applicable_records: dict[str, float] | None = None,
-) -> dict:
+def load_case(
+    name: str, processed_dir: Path, meet_date: date | None
+) -> tuple[dict, pl.DataFrame, MonotonicAttemptModel]:
+    """Reconstruct observed decision states against the frozen benchmark."""
     import lightgbm as lgb
 
-    records = applicable_records or {}
     attempts, _, policy, provenance = load_attempt_inputs(processed_dir)
     v2_path = processed_dir / V2_PRIOR_FILENAME
     provenance["strength_priors_v2_parquet_sha256"] = _sha256(v2_path)
@@ -172,12 +169,7 @@ def replay_meet(
     states = eligible_attempts(
         contextual.filter(HAS_HISTORY, pl.col("meet_entry_id") == meet_id)
     ).collect()
-    prior = pl.read_parquet(v2_path).filter(pl.col("meet_entry_id") == meet_id)
-    previous = pl.read_parquet(processed_dir / PRIOR_FILENAME).filter(
-        pl.col("meet_entry_id") == meet_id
-    )
-
-    return {
+    metadata = {
         "meet": {
             "name": name,
             "competition": meet["MeetName"],
@@ -190,6 +182,28 @@ def replay_meet(
         },
         "model": {"member": REFERENCE, "calibration": "pooled", **report["model_artifact"]},
         "provenance": provenance,
+    }
+    return metadata, states, model
+
+
+def replay_meet(
+    name: str,
+    *,
+    processed_dir: Path,
+    meet_date: date | None = None,
+    applicable_records: dict[str, float] | None = None,
+) -> dict:
+    records = applicable_records or {}
+    metadata, states, model = load_case(name, processed_dir, meet_date)
+    meet_id = metadata["meet"]["entry_id"]
+    prior = pl.read_parquet(processed_dir / V2_PRIOR_FILENAME).filter(
+        pl.col("meet_entry_id") == meet_id
+    )
+    previous = pl.read_parquet(processed_dir / PRIOR_FILENAME).filter(
+        pl.col("meet_entry_id") == meet_id
+    )
+    return {
+        **metadata,
         "applicable_records_kg": records,
         "lifts": [
             _replay_lift(
