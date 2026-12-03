@@ -82,6 +82,7 @@ Individual targets:
 - `make attempt-small-jump` — after `make attempt-effort`, compare 2× small third-deadlift training weights with equal weights
 - `make attempt-recency` — after `make attempt-effort`, compare five-year recency training weights with equal weights
 - `make attempt-blend` — after `make model-alternatives`, compare a fixed reference/readiness blend with the reference
+- [Fresh attempt holdout](docs/log/07-fresh-attempt-holdout.md) — compare the frozen reference, small-jump refit, and blend on a later OpenPowerlifting export
 - `make test` — run `pytest` invariants
 - `make lint` — run `ruff check`
 

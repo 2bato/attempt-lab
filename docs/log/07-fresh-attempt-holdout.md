@@ -50,3 +50,26 @@ rules. Include guest performances and one entry per physical performance.
 On 2026-12-02 the [OpenPowerlifting bulk listing](https://openpowerlifting.gitlab.io/opl-csv/bulk-csv.html)
 still showed revision `8f6b8c6a`, dated 2026-11-27. The archived copy has zero
 canonical entries beyond the cutoff. The fresh readout is pending a new export.
+
+## Run the frozen comparison
+
+The local `.local/fresh-holdout/` archive holds the historical CSV and the four
+serialized model bundles under their original filenames. The runner verifies the
+registered hashes before any scoring and builds combined features in a temporary
+directory. Give it the CSV from the new bulk export and an output path for the
+paired report.
+
+```sh
+uv run --locked --extra modeling python -m attempt_lab.eval.fresh_holdout \
+  --fresh-csv path/to/new-openpowerlifting.csv \
+  --output .local/fresh-holdout/fresh-evaluation.json
+```
+
+## Runner verification
+
+The published snapshot returned `no_fresh_meets`. In a separate replay of
+November 16–22 from the benchmark archive, the runner reproduced the original
+pipeline's overall and small-jump log losses for all three models to within
+`1e-12` on 4,971 eligible attempts from 774 meet entries. All 47,277 adjacent
+load pairs passed per model. The replay verifies the scoring pipeline. The
+prospective holdout begins November 23.
