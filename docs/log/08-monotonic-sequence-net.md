@@ -46,3 +46,51 @@ extra provides PyTorch. Each fit saves `sequence_*_models.json` and
 `sequence_*_evaluation.json`. Use `--variant base`, `--variant weigh-in`, or
 `--variant meet-field` with `python -m attempt_lab.eval.sequence_net` to run
 one configuration.
+
+## Results on the 2025–2026 benchmark
+
+PyTorch 2.15.0 on CPU, with 24 GRU units, eight epochs, 2,048 meet entries
+per batch, and seed 42. Each fit used 2,336,616 training attempts and scored
+the same 1,139,679 eligible test attempts as the reference.
+
+| Neural inputs | Neural alone | 50/50 blend | 2024-fit blend | Neural share in 2024-fit blend |
+| --- | ---: | ---: | ---: | ---: |
+| LightGBM reference | 0.417102 | — | — | — |
+| Base | 0.418852 | 0.416996 | 0.416781 | 14.2% |
+| Weigh-in | 0.418650 | 0.416928 | 0.416747 | 17.2% |
+| Meet field | 0.418427 | 0.416769 | 0.416651 | 20.8% |
+
+The table reports pooled log loss. Each network trailed LightGBM on its own.
+All three validation-weighted blends improved on it. The meet-field blend
+had the lowest overall log loss in late 2024, 2025, and 2026 among these
+runs. Its test gain was 0.000451 log loss (0.11% relative), and AUC moved
+from 0.79179 to 0.79216. The field result uses the recorded roster proxy and
+represents one seed on a benchmark reused for earlier experiments.
+
+| Period or cohort | LightGBM | 2024-fit meet-field blend |
+| --- | ---: | ---: |
+| Late-2024 log loss, weights and calibration from early 2024 | 0.413606 | 0.413390 |
+| 2025 log loss | 0.414741 | 0.414297 |
+| 2026 log loss | 0.419890 | 0.419431 |
+| Small positive third-deadlift jumps, log loss (14,144) | 0.678342 | 0.677578 |
+| After a second-attempt make, signed bias (12,464) | +6.45 pp | +6.51 pp |
+| After a second-attempt miss, signed bias (1,680) | −6.68 pp | −6.90 pp |
+
+The blend improved log loss on small third-deadlift jumps while both
+previous-result groups moved farther from zero bias. Keep LightGBM as the
+reference. The meet-field blend merits an independent chronological test
+once a starter roster can be reconstructed for the test meets. The existing
+[holdout registration](07-fresh-attempt-holdout.md) stays fixed.
+
+All models passed 171,256 test load-pair comparisons both before and after
+calibration. The 56-test suite includes checks for causal masking, a negative
+load derivative between grid points, and exclusion of current meet outcomes
+from the field features.
+
+The frozen run outputs are archived locally in `.local/sequence-benchmark/`.
+
+| Model bundle | SHA-256 |
+| --- | --- |
+| `sequence_base_models.json` | `8fd9abcc7537effbf0fd785d2fc6ae92cefbfffc34aabc3f787bf7e535162775` |
+| `sequence_weigh_in_models.json` | `5a72ad2ef1abe871936c45ef5486d23bc74a61a5ad60c0ff70a2ce340e170b1e` |
+| `sequence_meet_field_models.json` | `313e703eedcaa0deaf08c69fe950099546395b8c988768796e24181f6719b733` |
