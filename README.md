@@ -118,6 +118,8 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Upgrade Stage 1 to learned heteroscedastic log-scale priors and tune Stage 2 ([Lab Log 06](docs/log/06-stage1-v2-heteroscedastic-priors.md))
   - [x] Replay all nine attempt decisions at CanPL Nationals with the frozen model ([Lab Log 09](docs/log/09-nationals-attempt-replay.md))
   - [x] Replay Tung Hsuan Yen's nine makes and the fifth-place deadlift threshold ([Lab Log 10](docs/log/10-yen-nationals-attempt-replay.md))
-  - [ ] Compare the exact three-attempt planner with observed choices using calibrated LightGBM
-  - [ ] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
+  - [x] Compare the exact three-attempt planner with observed choices and sweep bomb-out penalties ([Lab Log 11](docs/log/11-planner-and-final-round.md))
+  - [x] Add and test eligible record-chip loads in the planner and historical replay ([ADR-006](docs/decisions.md#adr-006-standard-load-sweeps-and-record-attempts))
+  - [x] Replay fixed-call placement choices at CanPL Nationals and IPF Worlds ([Lab Log 11](docs/log/11-planner-and-final-round.md#final-deadlift-placement))
+  - [ ] Audit support for counterfactual heavy calls and benchmark a faster solve before live planning
 - [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
