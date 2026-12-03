@@ -134,10 +134,8 @@ def _record_weights(
     ]
 
 
-def load_case(
-    name: str, processed_dir: Path, meet_date: date | None
-) -> tuple[dict, pl.DataFrame, MonotonicAttemptModel]:
-    """Reconstruct observed decision states against the frozen benchmark."""
+def load_reference(processed_dir: Path) -> tuple[pl.LazyFrame, dict, dict, MonotonicAttemptModel]:
+    """Load attempt data and the selected, pooled-calibrated benchmark model."""
     import lightgbm as lgb
 
     attempts, _, policy, provenance = load_attempt_inputs(processed_dir)
@@ -153,6 +151,15 @@ def load_case(
     if report["lightgbm_version"] != lgb.__version__:
         raise ValueError("Use the frozen reference bundle's LightGBM version")
     model = MonotonicAttemptModel.from_dict(bundle["models"][REFERENCE]).with_slot_calibration({})
+    artifact = {"member": REFERENCE, "calibration": "pooled", **report["model_artifact"]}
+    return attempts, artifact, provenance, model
+
+
+def load_case(
+    name: str, processed_dir: Path, meet_date: date | None
+) -> tuple[dict, pl.DataFrame, MonotonicAttemptModel]:
+    """Reconstruct observed decision states against the frozen benchmark."""
+    attempts, artifact, provenance, model = load_reference(processed_dir)
 
     matches = pl.scan_parquet(processed_dir / MEETS_PARQUET.name).filter(pl.col("Name") == name)
     meet_entries = matches.collect()
@@ -180,7 +187,7 @@ def load_case(
             "recorded_total_kg": meet["TotalKg"],
             "earlier_meets": meet_entries.filter(pl.col("Date") < selected_date).height,
         },
-        "model": {"member": REFERENCE, "calibration": "pooled", **report["model_artifact"]},
+        "model": artifact,
         "provenance": provenance,
     }
     return metadata, states, model
