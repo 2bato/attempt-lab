@@ -26,6 +26,11 @@ from attempt_lab.eval.longitudinal import HAS_HISTORY
 from attempt_lab.eval.strength import PRIOR_FILENAME
 from attempt_lab.eval.strength_v2 import V2_PRIOR_FILENAME
 from attempt_lab.models.monotonic import MonotonicAttemptModel
+from attempt_lab.planning.correction import (
+    SparseMonotoneScorer,
+    load_smooth_blend_scorer,
+    predict_anchored_smooth,
+)
 from attempt_lab.planning.loads import BAR_AND_COLLARS_KG, record_loads, standard_loads
 
 
@@ -46,6 +51,7 @@ def _replay_lift(
     prior: dict,
     last_best: float,
     applicable_record: float | None,
+    scorer: SparseMonotoneScorer | None = None,
 ) -> dict:
     attempts = []
     best = None
@@ -62,14 +68,18 @@ def _replay_lift(
             )
         )
         candidates = sorted(standard + chips)
-        grid = row.drop("weight_kg", "made").join(
-            pl.DataFrame({"weight_kg": sorted(set(candidates) | {weight})}), how="cross"
-        )
-        probabilities = model.predict(grid)
+        all_weights = sorted(set(candidates) | {weight})
+        if scorer is not None:
+            probabilities = predict_anchored_smooth(row, all_weights, scorer)
+        else:
+            grid = row.drop("weight_kg", "made").join(
+                pl.DataFrame({"weight_kg": all_weights}), how="cross"
+            )
+            probabilities = model.predict(grid)
         if np.any(np.diff(probabilities) > MONOTONICITY_TOLERANCE):
             raise ValueError(f"Make probability increased in {state['lift']} attempt {slot}")
-        actual = float(probabilities[grid["weight_kg"].to_numpy() == weight][0])
-        seen = {load: float(p) for load, p in zip(grid["weight_kg"], probabilities, strict=True)}
+        seen = {load: float(p) for load, p in zip(all_weights, probabilities, strict=True)}
+        actual = seen[weight]
         record = {
             "attempt_num": slot,
             "chosen_kg": weight,
@@ -84,14 +94,20 @@ def _replay_lift(
         if slot == 1:
             # Declared openers can be compared before any lifting. Bench and
             # deadlift get updated scores when the preceding lifts are complete.
-            before = grid.with_columns(
+            before_row = row.with_columns(
                 pl.lit(None, dtype=row.schema[column]).alias(column)
                 for column in COMPLETED_LIFT_FEATURES
             )
-            pre_meet = model.predict(before)
+            if scorer is not None:
+                pre_meet = predict_anchored_smooth(before_row, all_weights, scorer)
+            else:
+                before = before_row.drop("weight_kg", "made").join(
+                    pl.DataFrame({"weight_kg": all_weights}), how="cross"
+                )
+                pre_meet = model.predict(before)
             if np.any(np.diff(pre_meet) > MONOTONICITY_TOLERANCE):
                 raise ValueError(f"Make probability increased for the pre-meet {state['lift']}")
-            before_by_load = dict(zip(before["weight_kg"], pre_meet.tolist(), strict=True))
+            before_by_load = dict(zip(all_weights, pre_meet.tolist(), strict=True))
             record["chosen_probability_pre_meet"] = before_by_load[weight]
             record["pre_meet_candidates"] = [
                 {
@@ -199,9 +215,13 @@ def replay_meet(
     processed_dir: Path,
     meet_date: date | None = None,
     applicable_records: dict[str, float] | None = None,
+    smooth: bool = False,
 ) -> dict:
     records = applicable_records or {}
     metadata, states, model = load_case(name, processed_dir, meet_date)
+    scorer = load_smooth_blend_scorer(processed_dir, model) if smooth else None
+    if smooth:
+        metadata["model"] = {**metadata["model"], "smoothing": "smooth_blend_pchip_0.02"}
     meet_id = metadata["meet"]["entry_id"]
     prior = pl.read_parquet(processed_dir / V2_PRIOR_FILENAME).filter(
         pl.col("meet_entry_id") == meet_id
@@ -219,6 +239,7 @@ def replay_meet(
                 prior.filter(pl.col("lift") == lift).row(0, named=True),
                 previous.filter(pl.col("lift") == lift)["prior_mean_kg"].item(),
                 records.get(lift),
+                scorer,
             )
             for lift in LIFTS
             if lift in states["lift"]
@@ -232,6 +253,9 @@ def main() -> None:
     parser.add_argument("--date", type=date.fromisoformat)
     parser.add_argument("--processed-dir", type=Path, default=PROCESSED_DIR)
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--smooth", action="store_true", help="Apply smooth_blend + PCHIP chip smoothing"
+    )
     parser.add_argument(
         "--record",
         action="append",
@@ -251,7 +275,11 @@ def main() -> None:
             parser.error("Supply at most one finite, positive eligible record per lift")
         records[lift] = record
     replay = replay_meet(
-        args.name, processed_dir=args.processed_dir, meet_date=args.date, applicable_records=records
+        args.name,
+        processed_dir=args.processed_dir,
+        meet_date=args.date,
+        applicable_records=records,
+        smooth=args.smooth,
     )
     output = json.dumps(replay, indent=2, allow_nan=False) + "\n"
     if args.output:

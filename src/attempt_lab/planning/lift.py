@@ -39,6 +39,8 @@ class LoadMenu:
     high_kg: float
     record: RecordRule = RecordRule()
     round_bounds_kg: tuple[tuple[float, float], ...] | None = None
+    max_jump_pct: tuple[float | None, float | None] | None = None
+    repeat_only_after_miss: bool = False
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.low_kg) and math.isfinite(self.high_kg)) or not (
@@ -53,6 +55,14 @@ class LoadMenu:
             )
         ):
             raise ValueError("Supply three round ranges within the overall load range")
+        if self.max_jump_pct is not None and (
+            len(self.max_jump_pct) != 2
+            or any(
+                cap is not None and (not math.isfinite(cap) or cap < 0)
+                for cap in self.max_jump_pct
+            )
+        ):
+            raise ValueError("Supply two finite nonnegative jump caps (or None)")
 
     def candidates(self, history: History) -> tuple[float, ...]:
         previous = history[-1] if history else None
@@ -63,12 +73,27 @@ class LoadMenu:
             if self.round_bounds_kg is None
             else (self.round_bounds_kg[len(history)])
         )
+        if self.repeat_only_after_miss and previous is not None and not made:
+            return (weight,) if low - 1e-9 <= weight <= high + 1e-9 else ()
         standard = standard_loads(low, high, weight, made)
         if self.record.eligibility != RecordEligibility.ELIGIBLE:
-            return standard
-        record = max(self.record.record_kg, _best(history))
-        chips = record_loads(low, high, weight, made, record)
-        return tuple(sorted(set(standard).union(chips)))
+            candidates = standard
+        else:
+            record = max(self.record.record_kg, _best(history))
+            chips = record_loads(low, high, weight, made, record)
+            candidates = tuple(sorted(set(standard).union(chips)))
+        in_bounds = (
+            self.max_jump_pct is not None
+            and previous is not None
+            and made
+            and len(history) in (1, 2)
+        )
+        if in_bounds:
+            cap = self.max_jump_pct[len(history) - 1]
+            if cap is not None:
+                limit = weight * (1.0 + cap) + 1e-9
+                candidates = tuple(load for load in candidates if load <= limit)
+        return candidates
 
 
 def _best(history: History) -> float:
@@ -82,10 +107,22 @@ class Objective:
     banked_kg: float = 0.0
     bombout_penalty_kg: float = 0.0
     target_total_kg: float | None = None
+    risk_aversion: float = 0.0
+    miss_tax_kg: float = 0.0
+    utility_reference_kg: float = 0.0
 
     def __post_init__(self) -> None:
-        if any(not math.isfinite(v) or v < 0 for v in (self.banked_kg, self.bombout_penalty_kg)):
-            raise ValueError("The subtotal and bomb-out penalty must be finite and nonnegative")
+        if any(
+            not math.isfinite(v) or v < 0
+            for v in (
+                self.banked_kg,
+                self.bombout_penalty_kg,
+                self.risk_aversion,
+                self.miss_tax_kg,
+                self.utility_reference_kg,
+            )
+        ):
+            raise ValueError("Objective weights and penalties must be finite and nonnegative")
         if self.target_total_kg is not None and (
             not math.isfinite(self.target_total_kg) or self.target_total_kg <= 0
         ):
@@ -259,51 +296,70 @@ class LiftTree:
 
     def _solve_recursive(self, objective: Objective, history: History = ()) -> Plan:
         target = objective.target_total_kg
+        gamma = objective.risk_aversion
+        miss_tax = objective.miss_tax_kg
+        ref = objective.utility_reference_kg
 
-        def terminal(past: History) -> Action:
+        def terminal_utility(best: float) -> float:
+            if best == 0.0:
+                return -objective.bombout_penalty_kg
+            if gamma == 0.0:
+                return objective.banked_kg + best
+            scaled = max(-500.0, min(700.0, gamma * (best - ref)))
+            return objective.banked_kg + ref - math.expm1(-scaled) / gamma
+
+        def terminal(past: History) -> tuple[Action, float]:
             best = _best(past)
             total = objective.banked_kg + best if best else 0.0
-            return Action(
+            action = Action(
                 None,
                 None,
                 Value(total, float(best == 0), None if target is None else float(total >= target)),
             )
+            return action, terminal_utility(best)
 
-        def rank(action: Action) -> tuple[float, float, float]:
-            value = action.value
-            expected_utility = (
-                value.expected_total_kg - objective.bombout_penalty_kg * value.bombout_probability
-            )
-            return value.target_probability or 0, expected_utility, -value.bombout_probability
+        def rank(item: tuple[Action, float]) -> tuple[float, float, float]:
+            action, exp_u = item
+            return action.value.target_probability or 0.0, exp_u, -action.value.bombout_probability
 
         @cache
-        def best_action(past: History) -> Action:
-            return max(actions(past), key=rank)
+        def best_item(past: History) -> tuple[Action, float]:
+            return max(items(past), key=rank)
 
-        def actions(past: History) -> tuple[Action, ...]:
+        def items(past: History) -> tuple[tuple[Action, float], ...]:
             options = [terminal(past)]
             if len(past) == 3:
                 return tuple(options)
             for weight, p in self.probabilities[past]:
-                make = best_action((*past, Attempt(weight, True))).value
-                miss = best_action((*past, Attempt(weight, False))).value
+                make_act, make_u = best_item((*past, Attempt(weight, True)))
+                miss_act, miss_u = best_item((*past, Attempt(weight, False)))
+                make = make_act.value
+                miss = miss_act.value
+                exp_u = p * make_u + (1.0 - p) * (miss_u - miss_tax)
                 options.append(
-                    Action(
-                        weight,
-                        p,
-                        Value(
-                            p * make.expected_total_kg + (1 - p) * miss.expected_total_kg,
-                            p * make.bombout_probability + (1 - p) * miss.bombout_probability,
-                            None
-                            if target is None
-                            else p * make.target_probability + (1 - p) * miss.target_probability,
+                    (
+                        Action(
+                            weight,
+                            p,
+                            Value(
+                                p * make.expected_total_kg + (1 - p) * miss.expected_total_kg,
+                                p * make.bombout_probability + (1 - p) * miss.bombout_probability,
+                                None
+                                if target is None
+                                else (
+                                    p * make.target_probability
+                                    + (1 - p) * miss.target_probability
+                                ),
+                            ),
                         ),
+                        exp_u,
                     )
                 )
             return tuple(options)
 
-        alternatives = actions(history)
-        return Plan(max(alternatives, key=rank), alternatives)
+        evaluated = items(history)
+        best_action, _ = max(evaluated, key=rank)
+        return Plan(best_action, tuple(action for action, _ in evaluated))
 
     def solve(self, objective: Objective, history: History = ()) -> Plan:
         root_depth = len(history)
@@ -320,13 +376,26 @@ class LiftTree:
         target = objective.target_total_kg
         banked = objective.banked_kg
         penalty = objective.bombout_penalty_kg
+        gamma = objective.risk_aversion
+        miss_tax = objective.miss_tax_kg
+        ref = objective.utility_reference_kg
 
         state_expected: dict[int, NDArray[np.float64]] = {}
+        state_util: dict[int, NDArray[np.float64]] = {}
         state_bomb: dict[int, NDArray[np.float64]] = {}
         state_target: dict[int, NDArray[np.float64]] = {}
         root_result: tuple[
             NDArray[np.float64], NDArray[np.float64], NDArray[np.float64] | None, int
         ] | None = None
+
+        def _util(best_arr: NDArray[np.float64]) -> NDArray[np.float64]:
+            if gamma == 0.0:
+                return np.where(best_arr > 0, banked + best_arr, -penalty)
+            diff = np.where(best_arr > 0, best_arr - ref, 0.0)
+            scaled = np.clip(gamma * diff, -500.0, 700.0)
+            return np.where(
+                best_arr > 0, banked + ref - np.expm1(-scaled) / gamma, -penalty
+            )
 
         for depth in range(2, root_depth - 1, -1):
             layer = compiled.layers.get(depth)
@@ -334,22 +403,31 @@ class LiftTree:
                 return self._solve_recursive(objective, history)
             term = layer.is_terminal
             p = layer.edge_probs
+            term_best = layer.state_best_kg[layer.edge_state]
+            term_tot = np.where(term_best > 0, banked + term_best, 0.0)
+            term_bomb = (term_best == 0).astype(np.float64)
+            term_u = _util(term_best)
 
             if depth == 2:
                 mk_tot = np.where(layer.make_best_kg > 0, banked + layer.make_best_kg, 0.0)
                 ms_tot = np.where(layer.miss_best_kg > 0, banked + layer.miss_best_kg, 0.0)
                 mk_bomb = (layer.make_best_kg == 0).astype(np.float64)
                 ms_bomb = (layer.miss_best_kg == 0).astype(np.float64)
+                mk_u = _util(layer.make_best_kg)
+                ms_u = _util(layer.miss_best_kg)
                 if target is not None:
                     mk_tgt = (mk_tot >= target).astype(np.float64)
                     ms_tgt = (ms_tot >= target).astype(np.float64)
             else:
                 child_exp = state_expected[depth + 1]
+                child_u = state_util[depth + 1]
                 child_bomb = state_bomb[depth + 1]
                 mk_idx = np.where(term, 0, layer.make_child)
                 ms_idx = np.where(term, 0, layer.miss_child)
                 mk_tot = child_exp[mk_idx]
                 ms_tot = child_exp[ms_idx]
+                mk_u = child_u[mk_idx]
+                ms_u = child_u[ms_idx]
                 mk_bomb = child_bomb[mk_idx]
                 ms_bomb = child_bomb[ms_idx]
                 if target is not None:
@@ -357,11 +435,8 @@ class LiftTree:
                     mk_tgt = child_tgt[mk_idx]
                     ms_tgt = child_tgt[ms_idx]
 
-            term_best = layer.state_best_kg[layer.edge_state]
-            term_tot = np.where(term_best > 0, banked + term_best, 0.0)
-            term_bomb = (term_best == 0).astype(np.float64)
-
             edge_exp = np.where(term, term_tot, p * mk_tot + (1.0 - p) * ms_tot)
+            edge_u = np.where(term, term_u, p * mk_u + (1.0 - p) * (ms_u - miss_tax))
             edge_bomb = np.where(term, term_bomb, p * mk_bomb + (1.0 - p) * ms_bomb)
             if target is not None:
                 term_tgt = (term_tot >= target).astype(np.float64)
@@ -371,7 +446,7 @@ class LiftTree:
                 edge_tgt = None
                 r0 = np.zeros_like(edge_exp)
 
-            r1 = edge_exp - penalty * edge_bomb
+            r1 = edge_u
             r2 = -edge_bomb
             best_edges = _lexmax_first_per_state(r0, r1, r2, layer.offsets, layer.edge_state)
 
@@ -380,6 +455,7 @@ class LiftTree:
                 break
 
             state_expected[depth] = edge_exp[best_edges]
+            state_util[depth] = edge_u[best_edges]
             state_bomb[depth] = edge_bomb[best_edges]
             if edge_tgt is not None:
                 state_target[depth] = edge_tgt[best_edges]
