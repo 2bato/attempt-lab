@@ -1,8 +1,8 @@
 # Attempt Lab
 
-Calibrated powerlifting attempt selection, longitudinal strength priors, and meet-day game theory built on the OpenPowerlifting dataset.
+What should a lifter call for a third deadlift when a heavier lift could move them onto the podium? Attempt Lab uses OpenPowerlifting meet results to estimate the chance of making each lift and compare attempt choices.
 
-Designed both as an open-source research codebase and a documented lab log for an interactive case study on [andrew.fan](https://andrew.fan/powerlifting).
+[Replay a meet](https://andrew.fan/attempt-lab) · [Read The last deadlift](https://andrew.fan/last-deadlift) · [Browse the lab log](docs/log/)
 
 ## Architecture
 
@@ -23,38 +23,23 @@ OpenPowerlifting Bulk ZIP (~3.5M+ rows)
         └──► Stage 3: Exact 3-Attempt MDP + 3rd-Deadlift Podium Solver
 ```
 
-## Repo Layout
+## Find the code
 
-```
-attempt-lab/
-├── docs/
-│   ├── architecture.md          # Full 3-stage modeling & serving design
-│   ├── decisions.md             # Architecture & data decision log (ADRs)
-│   ├── figures/                 # Blog-ready audit & evaluation figures
-│   └── log/                     # Chronological lab-log entries
-├── src/attempt_lab/
-│   ├── config.py                # Paths, constants, temporal split boundaries
-│   ├── data/
-│   │   ├── download.py          # Idempotent OpenPowerlifting snapshot fetcher
-│   │   └── etl.py               # Polars ETL -> meets.parquet & attempts.parquet
-│   ├── analysis/
-│   │   └── audit.py             # Empirical diagnostics, selection-bias audit & plots
-│   ├── eval/attempts.py         # Held-out scores and legal load sweeps
-│   └── models/naive.py          # Unconstrained LightGBM baseline
-├── tests/
-│   └── test_etl_invariants.py   # Data invariants & unit tests
-├── Makefile
-└── pyproject.toml
-```
+- [Data pipeline](src/attempt_lab/data/) downloads a snapshot and builds the meet and attempt tables.
+- [Models](src/attempt_lab/models/) estimate strength and the chance of a successful attempt. [Evaluation](src/attempt_lab/eval/) compares predictions with later meets.
+- [Planning](src/attempt_lab/planning/) searches legal loads and scores final-round choices. The [web exporter](scripts/export_web_bundle.py) packages the model for the interactive replay.
+- [Architecture](docs/architecture.md) and [decisions](docs/decisions.md) explain the assumptions behind the [tests](tests/).
 
 ## Quickstart
+
+Use Python 3.12, uv and Make. The full pipeline downloads the OpenPowerlifting dataset, builds the local tables, runs the audit and checks tests and lint. Run the modeling targets separately.
 
 ```bash
 uv sync
 make all
 ```
 
-Individual targets:
+### Pipeline and modeling targets
 
 - `make download` — fetch `openpowerlifting-latest.zip`, extract CSV, write `data/raw/manifest.json`
 - `make etl` — build `data/processed/meets.parquet`, `attempts.parquet`, and `etl_summary.json`
@@ -125,7 +110,7 @@ LightGBM targets. Each installs the modeling extra.
   - [x] Replay fixed-call placement choices at CanPL Nationals and IPF Worlds ([Lab Log 11](docs/log/11-planner-and-final-round.md#final-deadlift-placement))
   - [x] Audit historical support for heavy openers and rare jumps ([Lab Log 12](docs/log/12-planner-historical-support.md))
   - [x] Validate a monotone load-response correction in sparse states and benchmark a faster solve before live planning ([Lab Log 13](docs/log/13-sparse-correction-and-fast-solver.md), [ADR-024](docs/decisions.md#adr-024-vectorize-exact-dp-and-adopt-pure-readiness-smoothing-smooth_blend-for-live-planning))
-- [ ] **Milestone 4 — Web App & Write-up:** Export compact model artifacts and launch interactive planner + technical post on `andrew.fan`
+- [x] **Milestone 4 — Web app and write-up** · Export the model and publish the [interactive replay](https://andrew.fan/attempt-lab) and [technical article](https://andrew.fan/last-deadlift).
   - [x] Replay Austin Perkins at Sheffield V with the frozen Nationals model and verified record-chip loads ([Lab Log 14](docs/log/14-sheffield-v-attempt-replay.md))
-  - [x] Draft the technical article and both replays on the local website at `/blog/attempt-lab` (personal-website commit `a6d1992`)
+  - [x] Build the browser model bundle and parity fixtures with [the export script](scripts/export_web_bundle.py).
   - [x] Use Will Ball's 93 kg Open Worlds replay in the article so both cases compare class totals ([Lab Log 15](docs/log/15-will-ball-open-worlds-replay.md))
